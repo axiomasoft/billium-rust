@@ -33,3 +33,6 @@
    - **Reuse before writing:** Check `architecture/generated/ast-facts.json` (`billium-ctx locate|slice`), `plan/specs/09-clean-hexagonal-and-shared-primitives.md` (§2), and `billium-testkit` before writing helpers, fixtures, or DDL.
    - **Surgical diffs & zero bloat:** Touch only card-scoped files; prefer `#[expect(..., reason = "...")]` over new `#[allow(...)]`.
    - **Stage skills (`.agents/skills/`, invoke explicitly per stage):** `billium-spec-refiner` (Stage -1), `billium-rust-executor` (Stage 1), `billium-pragmatic-reviewer` (Stage 2), `billium-primitives-curator` (post-merge catalog sync).
+
+## Naming Law
+- `billium-rust` is ONLY the temporary repository name. ALL internal Rust crates (`billium-core`, `billium-ar`, `billium-rating`, `billium-api`, etc.), PHP/Laravel namespaces (`Billium\...`), package names, and wire prefixes MUST use **`billium` / `Billium`** (never `billium_rust`).
