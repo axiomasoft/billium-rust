@@ -1,0 +1,13 @@
+/target/
+**/target/
+vendor/
+node_modules/
+.phpunit.cache/
+.swissknifeman/
+plans/
+build/
+tmp/
+*.log
+.env
+.env.*
+!.env.example

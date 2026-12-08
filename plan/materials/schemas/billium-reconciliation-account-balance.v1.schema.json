@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:billium:spec:2027-01:reconciliation/account_balance.v1.json",
+  "title": "SubledgerReconciliationSnapshotV1",
+  "description": "AR subledger balance reconciliation snapshot at a cursor watermark.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "atCursorSeq",
+    "openReceivablesMinor",
+    "unappliedCashMinor",
+    "openExposuresMinor",
+    "currency",
+    "digest"
+  ],
+  "properties": {
+    "schema": {
+      "const": "billium.reconciliation.subledger_balance.v1"
+    },
+    "atCursorSeq": {
+      "type": "string",
+      "pattern": "^(0|[1-9][0-9]{0,18})$"
+    },
+    "openReceivablesMinor": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]{0,18})$"
+    },
+    "unappliedCashMinor": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]{0,18})$"
+    },
+    "openExposuresMinor": {
+      "type": "string",
+      "pattern": "^-?(0|[1-9][0-9]{0,18})$"
+    },
+    "currency": {
+      "$ref": "urn:billium:spec:2027-01:common/defs.json#/$defs/currencyCode"
+    },
+    "digest": {
+      "$ref": "urn:billium:spec:2027-01:common/defs.json#/$defs/digest"
+    }
+  }
+}

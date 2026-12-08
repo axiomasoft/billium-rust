@@ -1,0 +1,7 @@
+[build]
+# Keep incremental enabled (debug = 0 in Cargo.toml prevents multi-GB DWARF bloat).
+incremental = true
+
+[env]
+# Propagate the single workspace clippy.toml from the repository root to every member crate.
+CLIPPY_CONF_DIR = { value = ".", relative = true }

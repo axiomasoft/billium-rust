@@ -1,0 +1,34 @@
+{
+  "minTokens": 45,
+  "minLines": 6,
+  "mode": "weak",
+  "gitignore": true,
+  "ignore": [
+    "target/**",
+    "**/migrations/**",
+    "**/generated/**",
+    "docs/**",
+    "plan/**",
+    "vendor/**",
+    "*.lock"
+  ],
+  "boundaries": [
+    {
+      "name": "billium-money-and-ar-ledger-core",
+      "code": [
+        "crates/billium-core/**",
+        "crates/billium-ledger/**"
+      ],
+      "notIn": [
+        "bridges/**",
+        "crates/billium-api/**",
+        "crates/billium-server/**"
+      ],
+      "thresholds": {
+        "minTokens": 30,
+        "similarity": 0.75
+      },
+      "disable": ["semantic"]
+    }
+  ]
+}
