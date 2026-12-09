@@ -1,11 +1,11 @@
 # Промпт для ИИ-архитектора: полная детализация пофазного плана реализации `axiomasoft/billium-rust` (`Phase 00 .. Phase 0N`)
 
-> **Как использовать:** скопируй текст из блока ниже и передай в свежую сессию ИИ-архитектора (`codex/gpt-6.2-astra (high)` или `agy/gemini-4-neon-high`) в корне репозитория `/home/vostrikov/projects/billium-rust`.
+> **Как использовать:** скопируй текст из блока ниже и передай в свежую сессию ИИ-архитектора (`codex/gpt-6.2-astra (high)` или `agy/gemini-4-neon-high`) в корне репозитория `/home/vostrikov/projects/packages/billium-rust`.
 
 ---
 
 ```text
-Ты — Главный архитектор проекта `axiomasoft/billium-rust` (`/home/vostrikov/projects/billium-rust`).
+Ты — Главный архитектор проекта `axiomasoft/billium-rust` (`/home/vostrikov/projects/packages/billium-rust`).
 Твоя задача — на основе всех собранных материалов в этом репозитории и исходного PHP/Laravel пакета `/home/vostrikov/projects/packages/billium` спроектировать и записать в репозиторий **полный, готовый к автономному исполнению пофазный план реализации (`Phase 00 .. Phase 0N`)**: чистый **Rust Billing Core + OpenAPI 3.1 HTTP Server + Thin Laravel Bridge (`bridges/billium-laravel`)**, на 100% выровненный с **AiFina 2.0** (`/home/vostrikov/projects/aifina`).
 
 ===============================================================================
@@ -25,7 +25,7 @@
    - `plan/materials/aifina/02-ecosystem-seams-finbridge-section.md`
    - `plan/materials/aifina/09-clean-hexagonal-and-shared-primitives.md`
    - `plan/materials/schemas/*.json` (`finbridge-accounting-fact.v1.schema.json`, `billium-accounting-fact.v1.schema.json`, `billium-reconciliation-account-balance.v1.schema.json`, `billium-payment-observation.v1.schema.json`, `rfc8785-jcs-and-source-fact-ref-vectors.json`)
-6. При необходимости точечной сверки доменных инвариантов — читай (read-only) `/home/vostrikov/projects/packages/billium/specs/{modules.json,versions/0.3.0/*}` и `packages/core/modules/*` (НЕ редактируй файлы за пределами `/home/vostrikov/projects/billium-rust`!).
+6. При необходимости точечной сверки доменных инвариантов — читай (read-only) `/home/vostrikov/projects/packages/billium/specs/{modules.json,versions/0.3.0/*}` и `packages/core/modules/*` (НЕ редактируй файлы за пределами `/home/vostrikov/projects/packages/billium-rust`!).
 
 ===============================================================================
 2. НЕРУШИМЫЕ L0-ЗАКОНЫ И ТЕХНИЧЕСКИЙ СТЕК (ОБЯЗАТЕЛЬНЫ В КАЖДОЙ КАРТОЧКЕ)
@@ -83,7 +83,7 @@
 ===============================================================================
 4. ОБЯЗАТЕЛЬНАЯ СТРУКТУРА КАЖДОЙ КАРТОЧКИ И АРТЕФАКТОВ ПЛАНА
 ===============================================================================
-Создай в репозитории `/home/vostrikov/projects/billium-rust` следующие артефакты:
+Создай в репозитории `/home/vostrikov/projects/packages/billium-rust` следующие артефакты:
 1. **`plan/README.md`** — мастер-индекс плана, диаграмма DAG крейтов и фаз (Mermaid `flowchart LR`), карта соответствия `8 PHP модулей (152 таблицы)` → `Rust крейты + консолидированная схема PG 19`, профили `M1-Core` и `GA`.
 2. **`plan/specs/09-clean-hexagonal-and-shared-primitives.md`** — адаптированный для `billium-rust` стандарт 4-слойной Clean/Hexagonal архитектуры (`domain / ports / application / adapters`) и стартовый каталог обязательного переиспользования (`§2`), ссылающийся на паритет с `aifina-core`.
 3. **`plan/phases/phase-00-*` .. `plan/phases/phase-0N-*`:**
