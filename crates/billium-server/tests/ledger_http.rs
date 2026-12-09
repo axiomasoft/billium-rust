@@ -10,8 +10,7 @@ use serde_json::{Value, json};
 use std::{
     collections::HashMap,
     error::Error,
-    io::{BufRead, BufReader},
-    process::{Child, Command, Stdio},
+    process::Command,
     time::{Duration, Instant},
 };
 #[path = "../../billium-store-pg/tests/support/active_session.rs"]
@@ -19,13 +18,7 @@ mod active_session;
 #[path = "../../billium-store-pg/tests/support/mod.rs"]
 mod support;
 
-struct Server(Child);
-impl Drop for Server {
-    fn drop(&mut self) {
-        let _ = self.0.kill();
-        let _ = self.0.wait();
-    }
-}
+mod http_server;
 
 #[tokio::test]
 async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> {
@@ -43,25 +36,7 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
         "source":"embedded-commerz","lineage":"L1","partition":"part-1","owner_session_ref":"owner-1",
         "deployment_generation":1,"attachment_generation":1,"authority_epoch":1,"epoch":1,
         "certificate":"certificate:1","expires_at":"2099-12-01T00:00:00Z"});
-    let file = tempfile::NamedTempFile::new()?;
-    std::fs::write(file.path(), config.to_string())?;
-    let mut url = reqwest::Url::parse(&pg.admin_url())?;
-    url.set_username("billium_app")
-        .map_err(|_| "invalid PG URL")?;
-    url.set_password(Some("fixture"))
-        .map_err(|_| "invalid PG URL")?;
-    let mut server = Server(
-        Command::new(env!("CARGO_BIN_EXE_billium-server"))
-            .env("DATABASE_URL", url.as_str())
-            .env("BILLIUM_HOST_CONFIG", file.path())
-            .env("BILLIUM_SIGNING_SEED", hex::encode(server_key.to_bytes()))
-            .stdout(Stdio::piped())
-            .spawn()?,
-    );
-    let mut addr = String::new();
-    BufReader::new(server.0.stdout.take().ok_or("missing listener address")?)
-        .read_line(&mut addr)?;
-    let origin = format!("http://{}", addr.trim());
+    let (_server, origin) = http_server::start(pg, &config, &server_key)?;
     if std::env::var("BILLIUM_LEDGER_SMOKE_CLIENT").as_deref() == Ok("laravel") {
         let smoke = concat!(
             env!("CARGO_MANIFEST_DIR"),

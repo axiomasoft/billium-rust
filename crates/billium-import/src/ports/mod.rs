@@ -38,3 +38,23 @@ pub struct ArchivedRow {
     /// Source identity and revision.
     pub key: HistoryKey,
 }
+
+/// Select an approved frozen archive by its batch and complete signed-content digest.
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ReconcileHistory {
+    /// Original batch within the authorized source book.
+    pub batch_id: String,
+    /// Operator-approved checksum.
+    pub archive_digest: String,
+}
+
+/// Complete a previously committed snapshot from its durable, signed tail.
+pub struct ResumeHistory {
+    /// Fresh candidate command identity.
+    pub id: PrefixedUlid,
+    /// Host clock for the completion publication.
+    pub received_at: UtcTimestamp,
+    /// Frozen batch selected by the operator.
+    pub batch: ReconcileHistory,
+}

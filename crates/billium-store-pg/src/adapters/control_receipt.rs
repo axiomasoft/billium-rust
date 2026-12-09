@@ -14,15 +14,19 @@ pub(super) fn prepare(
     key: &str,
     input: &impl Serialize,
 ) -> Result<(FinancialCommand, String), ProblemCode> {
+    let namespaced_key = scoped_key(scope, key)?;
+    let body = serde_json::to_vec(input).map_err(|_| ProblemCode::ValidationInvalid)?;
+    Ok((FinancialCommand::new(id, &body)?, namespaced_key))
+}
+
+pub(super) fn scoped_key(scope: &[&str], key: &str) -> Result<String, ProblemCode> {
     if !valid_reference(key) {
         return Err(ProblemCode::ValidationInvalid);
     }
     let bytes = serde_json::to_vec(&(scope, key)).map_err(|_| ProblemCode::ValidationInvalid)?;
-    let namespaced_key = scan_json_strict(&bytes)
+    scan_json_strict(&bytes)
         .and_then(|document| document.envelope_digest("digest"))
-        .map_err(|_| ProblemCode::ValidationInvalid)?;
-    let body = serde_json::to_vec(input).map_err(|_| ProblemCode::ValidationInvalid)?;
-    Ok((FinancialCommand::new(id, &body)?, namespaced_key))
+        .map_err(|_| ProblemCode::ValidationInvalid)
 }
 
 pub(super) fn with_prefix(id: &PrefixedUlid, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {

@@ -6,8 +6,10 @@ mod domain;
 mod ports;
 
 pub use adapters::{seal_archive, verify_archive};
-pub use application::{HistoryPreview, PreparedRow};
+pub use application::{HistoryPreview, PreparedRow, barrier_report};
 pub use domain::{
     ArchiveScope, HistoryExport, HistoryKey, HistoryRow, SanitizationPolicy, TailEntry,
 };
-pub use ports::{ApplyHistory, ArchivedRow, PreviewHistory, SignedArchive};
+pub use ports::{
+    ApplyHistory, ArchivedRow, PreviewHistory, ReconcileHistory, ResumeHistory, SignedArchive,
+};

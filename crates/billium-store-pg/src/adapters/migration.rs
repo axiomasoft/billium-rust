@@ -168,6 +168,11 @@ pub async fn migrate_platform(
             "scoped history archives and source aliases",
             include_str!("../../../../migrations/platform/0030_history_archive.sql"),
         ),
+        (
+            31,
+            "recovery tail completion receipts",
+            include_str!("../../../../migrations/platform/0031_history_resume.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

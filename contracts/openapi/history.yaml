@@ -1,0 +1,79 @@
+openapi: 3.1.0
+info:
+  title: Billium history recovery
+  version: '1'
+paths:
+  /billium/v1/sellers/{sellerRef}/history:
+    post:
+      operationId: recoverHistory
+      parameters:
+        - name: sellerRef
+          in: path
+          required: true
+          schema: { type: string }
+        - name: X-Axioma-Wire-Signature
+          in: header
+          required: true
+          description: Host-provisioned operator Ed25519 signature over the JCS request
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [schema, installationRef, environment, sellerRef, operation]
+              properties:
+                schema: { const: billium.history.operation.v1 }
+                installationRef: { type: string }
+                environment: { enum: [test, live] }
+                sellerRef: { type: string }
+                operation:
+                  type: object
+                  additionalProperties: false
+                  required: [kind]
+                  properties:
+                    kind: { enum: [preview, apply, resume, reconcile] }
+                    archive: { $ref: '#/components/schemas/SourceArchive' }
+                    batch: { $ref: '#/components/schemas/Batch' }
+                  oneOf:
+                    - properties: { kind: { const: preview }, batch: false }
+                      required: [archive]
+                    - properties: { kind: { const: apply } }
+                      required: [archive, batch]
+                    - properties: { kind: { enum: [resume, reconcile] }, archive: false }
+                      required: [batch]
+      responses:
+        '200':
+          description: Signed preview, command receipt, or frozen-barrier reconciliation report
+          headers:
+            X-Axioma-Wire-Signature: { required: true, schema: { type: string } }
+          content:
+            application/json:
+              schema: { type: object }
+        default:
+          description: Signed RFC 9457 problem
+          content:
+            application/problem+json:
+              schema: { type: object }
+components:
+  schemas:
+    Batch:
+      type: object
+      additionalProperties: false
+      required: [batchId, archiveDigest]
+      properties:
+        batchId: { type: string, minLength: 1, maxLength: 200 }
+        archiveDigest: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }
+    SourceArchive:
+      type: object
+      additionalProperties: false
+      required: [document, signature]
+      properties:
+        document:
+          type: object
+          description: Frozen source selection sealed by the source exporter
+          required: [schema, scope, batchId, snapshot, tail, snapshotChecksum, tailChecksum, throughCursor, snapshotCursor, snapshotToken, exportCutoff, sanitizationPolicy]
+          properties: { schema: { const: billium.history.archive.v1 } }
+        signature: { type: string, description: Source Ed25519 signature over the JCS document }

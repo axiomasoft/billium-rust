@@ -47,6 +47,14 @@ impl PgHistory {
         })
     }
 
+    fn source_key(&self) -> [&str; 3] {
+        [
+            &self.grant.installation_ref,
+            &self.grant.source_installation,
+            &self.grant.source_book,
+        ]
+    }
+
     fn preview(
         &self,
         scope: &TenantScope,
@@ -90,11 +98,7 @@ impl CommandBus<ApplyHistory> for PgHistory {
             let source = &self.grant;
             let (command, key) = prepare(
                 request.id,
-                &[
-                    &scope.installation,
-                    &source.source_installation,
-                    &source.source_book,
-                ],
+                &self.source_key(),
                 key,
                 &serde_json::json!({"archiveDigest":archive.digest}),
             )?;
@@ -104,18 +108,7 @@ impl CommandBus<ApplyHistory> for PgHistory {
                 tx.commit().await.map_err(problem)?;
                 return Ok(previous);
             }
-            // Hold the recovery session against activation until the archive and receipt commit.
-            let state: Option<String> = sqlx::query_scalar(
-                "SELECT state FROM billium_financial_session ORDER BY epoch DESC LIMIT 1 FOR SHARE",
-            )
-            .fetch_optional(tx.conn())
-            .await
-            .map_err(unavailable)?;
-            let active: bool = sqlx::query_scalar("SELECT EXISTS (SELECT FROM billium_financial_session WHERE state IN ('active','sealing'))")
-                .fetch_one(tx.conn()).await.map_err(unavailable)?;
-            if state.as_deref() != Some("recovery") || active {
-                return Err(ProblemCode::RecoveryRequired.into());
-            }
+            require_recovery(&mut tx).await?;
             sqlx::query("INSERT INTO billium_history_archive (receipt_id,archive_digest,archive_jcs,signature)
                 VALUES ($1,$2,$3,$4)")
                 .bind(command.id().as_str()).bind(&archive.digest).bind(archive.canonical).bind(request.archive.signature)
@@ -212,3 +205,25 @@ impl SemanticQuery<HistoryKey> for PgHistory {
         })
     }
 }
+
+async fn require_recovery(tx: &mut TenantTx) -> Result<(), ProblemCode> {
+    // Hold the recovery session against activation until the archive and receipt commit.
+    let state: Option<String> = sqlx::query_scalar(
+        "SELECT state FROM billium_financial_session ORDER BY epoch DESC LIMIT 1 FOR SHARE",
+    )
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(unavailable)?;
+    let active: bool = sqlx::query_scalar(
+        "SELECT EXISTS (SELECT FROM billium_financial_session WHERE state IN ('active','sealing'))",
+    )
+    .fetch_one(tx.conn())
+    .await
+    .map_err(unavailable)?;
+    if state.as_deref() != Some("recovery") || active {
+        return Err(ProblemCode::RecoveryRequired);
+    }
+    Ok(())
+}
+
+mod replay;

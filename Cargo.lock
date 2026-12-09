@@ -132,6 +132,7 @@ dependencies = [
  "billium-documents",
  "billium-execution",
  "billium-finbridge",
+ "billium-import",
  "billium-ledger",
  "billium-platform",
  "billium-ports",

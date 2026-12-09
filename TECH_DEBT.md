@@ -131,3 +131,5 @@
 - [PASS-2] P7.1a · crates/billium-api/src/adapters/mod.rs:149 · §6a.3. Сверить 31 код и атрибуты, дубликаты заголовков, несовместимую версию, HTTP 202/409/423 и повторный поиск результата после retry.
 - [PASS-2] P7.1a · crates/billium-store-pg/src/adapters/receivables/legacy_reallocation.rs:30 · Воспроизвести рестарт и конкуренцию повторной аллокации с новым возвратом и проверить PostgreSQL 19 FORCE RLS между продавцами и арендаторами.
 - [PASS-2] P7.1a · plan/phases/phase-07-delivery/P7.1-http-surface.md:81 · §6a.4. Независимый ревьюер воспроизводит §5a на SHA кандидата и прикладывает результат к карточке.
+- [PASS-2] P8.1b §6b.3 · crates/billium-server/tests/history_recovery.rs:1 · Exercise all source tables, lost lease, alternate schemas, archived attachments and interruption/concurrent resume at every checkpoint on PG 19.
+- [PASS-2] P8.1b §6b.4 · plan/phases/phase-08-migration/P8.1-history-import.md:1 · Independent reviewer reproduces §5b on the candidate SHA and records the result.

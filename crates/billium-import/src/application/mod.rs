@@ -1,3 +1,6 @@
+mod reconciliation;
+pub use reconciliation::barrier_report;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::OnceLock;
 
@@ -23,6 +26,10 @@ pub struct HistoryPreview {
     pub batch_id: String,
     /// Source snapshot instant.
     pub export_cutoff: UtcTimestamp,
+    /// Last authenticated physical scan position.
+    pub through_cursor: billium_platform::FeedCursor,
+    /// Retained revisions in physical order, including snapshot overlaps.
+    pub tail: Vec<PreparedRow>,
     /// Unique snapshot revisions in deterministic source-key order.
     pub rows: Vec<PreparedRow>,
 }
@@ -101,26 +108,32 @@ impl HistoryPreview {
                 }
                 continue;
             }
-            let alias = alias(&archive.scope, &row.key)?;
-            let quarantine_reason = disposition(&row);
-            rows.insert(
-                row.key.clone(),
-                PreparedRow {
-                    key: row.key,
-                    alias,
-                    columns: row.columns,
-                    quarantine_reason,
-                },
-            );
+            rows.insert(row.key.clone(), prepare_row(&archive.scope, row)?);
         }
+        let tail = archive
+            .tail
+            .into_iter()
+            .map(|entry| prepare_row(&archive.scope, entry.row))
+            .collect::<Result<_, _>>()?;
         Ok(Self {
             digest: checksum(&bytes),
             canonical: String::from_utf8(bytes).map_err(|_| ProblemCode::ValidationInvalid)?,
             batch_id: archive.batch_id,
             export_cutoff: archive.export_cutoff,
+            through_cursor: archive.through_cursor,
+            tail,
             rows: rows.into_values().collect(),
         })
     }
+}
+
+fn prepare_row(scope: &ArchiveScope, row: HistoryRow) -> Result<PreparedRow, ProblemCode> {
+    Ok(PreparedRow {
+        alias: alias(scope, &row.key)?,
+        quarantine_reason: disposition(&row),
+        key: row.key,
+        columns: row.columns,
+    })
 }
 
 fn alias(scope: &ArchiveScope, key: &HistoryKey) -> Result<PrefixedUlid, ProblemCode> {

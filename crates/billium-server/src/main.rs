@@ -5,6 +5,7 @@
 //! `wakeup_ca_pem` to the trusted CA certificate for an HTTPS consumer.
 #![forbid(unsafe_code)]
 mod accounting;
+mod history;
 use billium_api::{
     AccountingSubscriber, HttpProfile, LEGACY_OPENAPI, LedgerHost, accounting_router,
     ledger_bindings, router_with_legacy,
@@ -26,6 +27,7 @@ struct HostConfig {
     listen: SocketAddr,
     #[serde(default)]
     profile: HttpProfile,
+    history_import: Option<history::HistoryConfig>,
     accounting_subscriber: Option<accounting::ExportConfig>,
     accounting_tax_context: Option<billium_platform::JsonObject>,
     schema: String,
@@ -109,6 +111,13 @@ async fn main() -> Result<(), Box<dyn Error>> {
             accounting::start_wakeups(subscriber.clone(), &url, settings.wakeup_ca_pem)?;
         }
         export = accounting_router(subscriber);
+    }
+    if let Some(settings) = config.history_import {
+        export = export.merge(settings.router(
+            &store,
+            &scope,
+            Ed25519Signer::new(config.server_kid.clone(), signer.clone()),
+        )?);
     }
     let host = LedgerHost {
         store,

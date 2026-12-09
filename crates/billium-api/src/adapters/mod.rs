@@ -1,3 +1,5 @@
+mod history;
+pub use history::history_router;
 mod accounting;
 pub use accounting::{AccountingSubscriber, accounting_router};
 mod documents;

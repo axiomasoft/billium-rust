@@ -16,6 +16,7 @@ axum.workspace = true
 billium-core = { path = "../billium-core" }
 billium-documents = { path = "../billium-documents" }
 billium-execution = { path = "../billium-execution" }
+billium-import = { path = "../billium-import" }
 billium-ledger = { path = "../billium-ledger" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }

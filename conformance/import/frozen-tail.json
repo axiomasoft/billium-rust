@@ -1,0 +1,194 @@
+{
+  "entries": [
+    {
+      "cursor": {
+        "token": "src:32:10",
+        "position": {
+          "txId": "32",
+          "id": "10"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_obligation",
+          "sourceId": "5",
+          "revision": "2"
+        },
+        "columns": {
+          "id": "5",
+          "obligation_ref": "o1",
+          "amount_minor": "8000",
+          "currency": "RUB"
+        }
+      }
+    },
+    {
+      "cursor": {
+        "token": "src:32:11",
+        "position": {
+          "txId": "32",
+          "id": "11"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_obligation",
+          "sourceId": "6",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "6",
+          "obligation_ref": "o2",
+          "amount_minor": "115",
+          "currency": "EUR"
+        }
+      }
+    },
+    {
+      "cursor": {
+        "token": "src:32:12",
+        "position": {
+          "txId": "32",
+          "id": "12"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_document_series",
+          "sourceId": "1",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "1",
+          "series_ref": "INV",
+          "period_key": "2026",
+          "next_number": "3010"
+        }
+      }
+    },
+    {
+      "cursor": {
+        "token": "src:32:13",
+        "position": {
+          "txId": "32",
+          "id": "13"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_outbox_event",
+          "sourceId": "2",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "2",
+          "event_id": "legacy-event-2",
+          "payload": {
+            "receiptRef": "allocation:a1"
+          }
+        }
+      }
+    },
+    {
+      "cursor": {
+        "token": "src:32:14",
+        "position": {
+          "txId": "32",
+          "id": "14"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_outbox_delivery",
+          "sourceId": "20",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "20",
+          "event_id": "legacy-event-2",
+          "destination_ref": "dest-0",
+          "status": "pending"
+        }
+      }
+    },
+    {
+      "cursor": {
+        "token": "src:32:15",
+        "position": {
+          "txId": "32",
+          "id": "15"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_outbox_delivery",
+          "sourceId": "21",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "21",
+          "event_id": "legacy-event-2",
+          "destination_ref": "dest-1",
+          "status": "delivered"
+        }
+      }
+    }
+  ],
+  "throughCursor": {
+    "token": "src:33:21",
+    "position": {
+      "txId": "33",
+      "id": "21"
+    }
+  },
+  "tailChecksum": "sha256:27e8af8cbd663bf647bc9ffce0f6277737ebef4e55f975079826e5c380e101f0",
+  "archiveDigest": "sha256:a8a404f5d1ce32c340d7a7d2731faffc198eb0617e07e066ef0af37da1568fd3",
+  "report": {
+    "counts": {
+      "billium_allocation": 1,
+      "billium_customer_credit": 1,
+      "billium_document_legal": 1,
+      "billium_document_series": 1,
+      "billium_idempotency_receipt": 1,
+      "billium_obligation": 2,
+      "billium_outbox_delivery": 2,
+      "billium_outbox_event": 1
+    },
+    "currencies": {
+      "RUB": {
+        "count": 3,
+        "digest": "sha256:e7fc8e881ad2deab3f30448717c781cf959f04f3b9bf9cbcbb9888f96dc03878",
+        "minorByTable": {
+          "billium_allocation": "2000",
+          "billium_customer_credit": "5000",
+          "billium_obligation": "8000"
+        }
+      },
+      "EUR": {
+        "count": 1,
+        "digest": "sha256:437341429647375c978921196676ad452c98b4ccb39a8e7ef1225bd7e477b29e",
+        "minorByTable": {
+          "billium_obligation": "115"
+        }
+      }
+    },
+    "digest": "sha256:2bef2048872471f7b9031d953ec063b367d4478519163630812ade77792ef2d5",
+    "numberSeries": [
+      {
+        "seriesRef": "INV",
+        "periodKey": "2026",
+        "nextNumber": "3010"
+      }
+    ],
+    "sellerRef": "seller-a",
+    "watermark": {
+      "token": "src:33:21",
+      "position": {
+        "txId": "33",
+        "id": "21"
+      }
+    },
+    "retainedUndelivered": 1,
+    "suppressedDelivered": 1
+  }
+}
