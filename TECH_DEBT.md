@@ -141,3 +141,7 @@
 - [PASS-2] P7.2a · conformance/clients/laravel/issue-invoice.php:102 · §6a.3. Re-run the bridge PHP checks and donor minimal-host, verify the SQL, arithmetic and state-machine boundary, and replay archived serialized legacy requests against the migration map.
 - [PASS-2] P7.2a · crates/billium-server/tests/laravel_documents.rs:20 · Reproduce a dropped issue response across Rust restart, competing Laravel retries and cross-seller lookup under PostgreSQL 19 FORCE RLS.
 - [PASS-2] P7.2a · plan/phases/phase-07-delivery/P7.2-laravel-bridge.md:81 · §6a.4. Independent reviewer reproduces §5a at the candidate SHA and records the result.
+- [PASS-2] P7.3 §6.3 · crates/billium-server/src/adapters/lifecycle.rs:1 · Restore a PG 19 backup in recovery, fence the predecessor, and exercise a shutdown with an active PgRelay claim, stale completion and concurrent takeover across restart.
+- [PASS-2] P7.3 §6.3 · docs/operations/server.md:27 · Compare p95, throughput and SQL plans at identical load with the pinned PHP `billium.bench.query_plans.v1` scenarios.
+- [PASS-2] P7.3 §6.3 · crates/billium-server/src/application/mod.rs:1 · Verify credential rollover and attachment changes during recovery. Exercise outgoing activation only with a real qualified WriterAdmission/payment driver and external retirement evidence.
+- [PASS-2] P7.3 §6.4 · plan/phases/phase-07-delivery/P7.3-operations.md:69 · Independent reviewer reruns the full scoped gate on the candidate SHA and records the result.

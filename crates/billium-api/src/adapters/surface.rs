@@ -326,10 +326,35 @@ pub fn router_with_host_operations(
     bindings: LegacyBindings,
     operations: super::HostOperations,
 ) -> Result<Router, ProblemCode> {
-    let bound = |name: &str| bindings.0.contains_key(name);
-    if profile == HttpProfile::RemoteBillium && !bound("billium.server.execution.execute") {
+    if profile == HttpProfile::RemoteBillium
+        && !bindings.0.contains_key("billium.server.execution.execute")
+    {
         return Err(ProblemCode::ModuleUnavailable);
     }
+    Ok(assemble(host, profile, bindings, operations))
+}
+
+/// Mount the remote HTTP surface during recovery or before outgoing execution is enabled.
+pub fn router_with_remote_operations(
+    host: LedgerHost,
+    operations: super::HostOperations,
+) -> Result<Router, ProblemCode> {
+    let bindings = super::ledger_bindings(host.store.clone())?;
+    Ok(assemble(
+        host,
+        HttpProfile::RemoteBillium,
+        bindings,
+        operations,
+    ))
+}
+
+fn assemble(
+    host: LedgerHost,
+    profile: HttpProfile,
+    bindings: LegacyBindings,
+    operations: super::HostOperations,
+) -> Router {
+    let bound = |name: &str| bindings.0.contains_key(name);
     let mut published = Published::default();
     let mut router = super::ledger_routes(profile);
     for (path, route) in routes().filter(|(_, route)| available(profile, route, bound)) {
@@ -344,10 +369,10 @@ pub fn router_with_host_operations(
             );
         }
     }
-    Ok(operations
+    operations
         .mount(router)
         .layer(Extension(Arc::new(published)))
-        .with_state(Arc::new(host)))
+        .with_state(Arc::new(host))
 }
 
 #[cfg(test)]

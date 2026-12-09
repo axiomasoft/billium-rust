@@ -22,6 +22,10 @@ pub use feed::PgFeed;
 mod financial_runner;
 mod inbox;
 mod migration;
+mod operations;
+pub use operations::{
+    BalanceDelta, CheckServerAdmission, OperationalMetrics, ReadOperationalMetrics,
+};
 mod publication;
 mod query;
 mod receipt;

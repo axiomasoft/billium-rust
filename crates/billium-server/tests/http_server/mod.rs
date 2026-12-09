@@ -7,7 +7,7 @@ use std::{
     process::{Child, Command, Stdio},
 };
 
-pub(super) struct Server(Child);
+pub(super) struct Server(pub(super) Child);
 impl Drop for Server {
     fn drop(&mut self) {
         let _ = self.0.kill();

@@ -8,8 +8,11 @@ publish.workspace = true
 [lints]
 workspace = true
 
+[features]
+remote = ["dep:reqwest"]
+
 [dependencies]
-reqwest.workspace = true
+reqwest = { workspace = true, optional = true }
 axum.workspace = true
 billium-api = { path = "../billium-api" }
 billium-core = { path = "../billium-core" }
@@ -21,8 +24,9 @@ hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
-tokio = { workspace = true, features = ["macros","rt-multi-thread","net"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "net", "signal", "sync", "time"] }
 
 [dev-dependencies]
+reqwest.workspace = true
 billium-testkit = { path = "../billium-testkit" }
 tempfile = "3"

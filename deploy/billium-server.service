@@ -1,0 +1,20 @@
+[Unit]
+Description=Billium HTTP server
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=billium
+Group=billium
+Environment=BILLIUM_HOST_CONFIG=/etc/billium/host.json
+Environment=BILLIUM_DATABASE_URL_FILE=%d/database-url
+Environment=BILLIUM_SIGNING_SEED_FILE=%d/signing-seed
+LoadCredential=database-url:/etc/billium/secrets/database-url
+LoadCredential=signing-seed:/etc/billium/secrets/signing-seed
+ExecStart=/usr/local/bin/billium-server
+KillSignal=SIGTERM
+TimeoutStopSec=35s
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

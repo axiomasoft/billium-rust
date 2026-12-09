@@ -8,7 +8,7 @@ pub use adapters::{AccountingSubscriber, accounting_router, history_router};
 pub use adapters::{
     HostOperations, HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse,
     ledger_bindings, module_lifecycle_routes, router, router_with_documents, router_with_fiscal,
-    router_with_host_operations, router_with_legacy,
+    router_with_host_operations, router_with_legacy, router_with_remote_operations,
 };
 /// OpenAPI for the explicitly provisioned host operations.
 pub const HOST_OPERATIONS_OPENAPI: &str =
