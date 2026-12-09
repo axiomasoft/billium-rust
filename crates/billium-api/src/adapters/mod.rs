@@ -483,6 +483,23 @@ mod tests {
         let input: Value = serde_json::from_str(include_str!(
             "../../../../conformance/clients/read-render.json"
         ))?;
+        let mut changed = input.clone();
+        changed["selector"]["locale"] = json!("ru-RU");
+        let tampered = Request::post("/billium/v1/sellers/seller-a/queries")
+            .header(header::CONTENT_TYPE, "application/json")
+            .header(
+                WIRE_SIGNATURE_HEADER,
+                sign_json(&signer, &serde_json::to_vec(&input)?)?,
+            )
+            .body(Body::from(serde_json::to_vec(&changed)?))?;
+        let denied = app.clone().oneshot(tampered).await?;
+        assert_eq!(denied.status(), StatusCode::UNAUTHORIZED);
+        let sig = denied.headers()[WIRE_SIGNATURE_HEADER].to_str()?.to_owned();
+        let body = to_bytes(denied.into_body(), BODY_LIMIT).await?;
+        let (_, document) = verify_json(&verifier, &sig, &body)?;
+        let problem: Value = document.decode()?;
+        assert_eq!(problem["code"], "billium.auth.unauthenticated");
+        assert!(problem.get("result").is_none());
         let mut defaults = input.clone();
         defaults["selector"] = json!({"legalDocumentRef":input["selector"]["documentRef"]});
         let mut numeric = input.clone();

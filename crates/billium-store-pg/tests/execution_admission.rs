@@ -6,18 +6,19 @@ use billium_core::ProblemCode;
 use billium_execution::{RegisterMerchant, Reservation};
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_store_pg::{ExecutionContext, PgExecution, ReadReservation};
-use std::{
-    error::Error,
-    sync::Arc,
-    time::{Duration, Instant},
-};
+use std::{error::Error, sync::Arc};
 
 #[path = "support/active_session.rs"]
 mod active_session;
 #[path = "support/receivables.rs"]
 mod fixture;
+#[path = "support/foreign_scopes.rs"]
+mod isolation;
 #[path = "execution_admission/provider.rs"]
 mod provider;
+#[path = "support/smoke_timer.rs"]
+mod smoke_timer;
+use smoke_timer::smoke;
 mod support;
 
 #[path = "support/execution.rs"]
@@ -28,8 +29,7 @@ use execution_fixture::{QualifiedHost, command, installation};
 async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Result<(), Box<dyn Error>>
 {
     let pg = billium_testkit::TestPg19::shared()?;
-    let started = Instant::now();
-    let (store, scope, operator, writer, intent, lease) = installation(pg).await?;
+    let (fixture, store, scope, operator, writer, intent, lease) = installation(pg).await?;
     let merchant = lease.merchant.clone();
     let money = intent.money;
     let closed = PgExecution::new(store.clone(), None);
@@ -55,17 +55,18 @@ async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Resul
             .err(),
         Some(ProblemCode::RecoveryRequired.into())
     );
-    let first = open
-        .dispatch(&writer, "reserve", command(3, intent.clone()))
-        .await
+    let first = smoke(open.dispatch(&writer, "reserve", command(3, intent.clone())))
+        .await?
         .map_err(|p| p.title)?;
     let result: Reservation = fixture::accepted(&first)?.decode()?;
     assert_eq!(result.intent, intent);
     assert_eq!(result.admission, lease);
+    pg.restart()?;
+    let reopened = PgExecution::new(fixture.connect().await?.1, None);
     let mut historical = fixture::context(&scope)?;
     historical.session = None;
     let historical = ExecutionContext::new(historical, "checkout", false)?;
-    let replay = closed
+    let replay = reopened
         .dispatch(&historical, "reserve", command(4, intent.clone()))
         .await
         .map_err(|p| p.title)?;
@@ -91,6 +92,16 @@ async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Resul
             .map_err(|p| p.title)?
             .is_none()
     );
+    for scope in isolation::foreign_scopes(&scope)? {
+        let foreign = ExecutionContext::new(fixture::context(&scope)?, "checkout", false)?;
+        assert!(
+            reopened
+                .execute(&foreign, query())
+                .await
+                .map_err(|p| p.title)?
+                .is_none()
+        );
+    }
     let mut changed = intent.clone();
     changed.money.minor = 1;
     assert_eq!(
@@ -117,7 +128,64 @@ async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Resul
         FROM billium_execution_capacity").fetch_one(read.conn()).await?;
     read.commit().await?;
     assert_eq!(counts, (100, 1, 1, 3));
-    provider::partial_capture(open, &writer, result).await?;
-    assert!(started.elapsed() < Duration::from_secs(5));
+    let mut rotated = lease.clone();
+    rotated.merchant.revision_ref = "merchant-b".into();
+    rotated.merchant.credential_revision_ref = "credential-2".into();
+    rotated.merchant.route.routing_epoch = billium_core::DecimalId::new(2)?;
+    rotated.merchant.route.executor_ref = "rotated-executor".into();
+    let rotation = RegisterMerchant {
+        previous_revision_ref: Some(lease.merchant.revision_ref.clone()),
+        merchant: rotated.merchant.clone(),
+        capacity: billium_core::Money::new(101, money.currency),
+    };
+    let (updated, historical) = tokio::join!(
+        open.dispatch(&operator, "rotate", command(20, rotation)),
+        reopened.dispatch(&writer, "reserve", command(23, intent.clone())),
+    );
+    fixture::accepted(&updated.map_err(|p| p.title)?)?;
+    assert_eq!(
+        fixture::accepted(&historical.map_err(|p| p.title)?)?.decode::<Reservation>()?,
+        result
+    );
+    let left = PgExecution::new(
+        store.clone(),
+        Some(Arc::new(QualifiedHost(rotated.clone()))),
+    );
+    let right = PgExecution::new(
+        fixture.connect().await?.1,
+        Some(Arc::new(QualifiedHost(rotated.clone()))),
+    );
+    let contender = |n| {
+        command(
+            n,
+            billium_execution::PaymentIntent {
+                intent_ref: format!("intent-{n}"),
+                operation_ref: format!("root-{n}"),
+                merchant_revision_ref: rotated.merchant.revision_ref.clone(),
+                money: billium_core::Money::new(1, money.currency),
+                ..intent.clone()
+            },
+        )
+    };
+    let (a, b) = tokio::join!(
+        left.dispatch(&writer, "last-a", contender(21)),
+        right.dispatch(&writer, "last-b", contender(22))
+    );
+    let receipts = [a.map_err(|p| p.title)?, b.map_err(|p| p.title)?];
+    assert_eq!(
+        receipts
+            .iter()
+            .filter(|r| fixture::accepted(r).is_ok())
+            .count(),
+        1
+    );
+    assert_eq!(
+        receipts
+            .iter()
+            .filter_map(|r| fixture::accepted(r).err())
+            .collect::<Vec<_>>(),
+        [ProblemCode::AuthorizationCapacityExceeded]
+    );
+    provider::partial_capture(open, &fixture, &writer, result).await?;
     Ok(())
 }

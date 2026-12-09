@@ -22,7 +22,6 @@ use std::{
         Arc,
         atomic::{AtomicUsize, Ordering},
     },
-    time::{Duration, Instant},
 };
 
 #[path = "support/active_session.rs"]
@@ -31,6 +30,11 @@ mod active_session;
 mod execution_fixture;
 #[path = "support/receivables.rs"]
 mod fixture;
+#[path = "support/foreign_scopes.rs"]
+mod isolation;
+#[path = "support/smoke_timer.rs"]
+mod smoke_timer;
+use smoke_timer::smoke;
 mod support;
 
 #[derive(Default)]
@@ -100,8 +104,8 @@ impl ProviderAbsenceVerifier<FinancialContext> for Host {
                 expires_at: "2099-12-01T00:00:00Z".parse().unwrap(),
             };
             Ok(ReconciliationPage {
-                cursor_in: None,
-                cursor_out: None,
+                cursor_in: if short { None } else { Some("page-two".into()) },
+                cursor_out: short.then(|| "page-two".into()),
                 item_refs: vec![],
                 ambiguous_lookup: false,
                 certificate: Some(certificate),
@@ -122,13 +126,18 @@ impl OriginalReplayAuthority<FinancialContext> for Host {
     ) -> PortFuture<'a, ReplayAuthorization> {
         Box::pin(async move {
             assert_eq!(original.attempt.operation.operation_ref, "root-b");
-            assert_eq!(approval, "operator-approval-b");
+
             Ok(ReplayAuthorization {
                 approval_ref: approval.into(),
                 attempt_ref: original.attempt.attempt_ref.clone(),
                 writer_lease_ref: writer.lease_ref.clone(),
                 request_digest: format!("sha256:{}", "ab".repeat(32)),
-                expires_at: writer.expires_at,
+                expires_at: if approval == "provider-ttl-expired" {
+                    original.window.as_ref().unwrap().started_at
+                } else {
+                    assert_eq!(approval, "operator-approval-b");
+                    writer.expires_at
+                },
             })
         })
     }
@@ -140,7 +149,7 @@ impl OriginalReplayAuthority<FinancialContext> for Host {
     ) -> PortFuture<'a, ()> {
         assert_eq!(grant.approval_ref, "operator-approval-b");
         self.replays.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Ok(()) })
+        Box::pin(async { Err(ProblemCode::LookupUnavailable.into()) })
     }
 }
 
@@ -148,8 +157,7 @@ impl OriginalReplayAuthority<FinancialContext> for Host {
 async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
 -> Result<(), Box<dyn Error>> {
     let pg = billium_testkit::TestPg19::shared()?;
-    let start = Instant::now();
-    let (store, scope, operator, worker, intent, mut lease) = installation(pg).await?;
+    let (fixture, store, scope, operator, worker, intent, mut lease) = installation(pg).await?;
     let mut tx = store.begin_read(&scope).await?;
     let short_deadline:String=sqlx::query_scalar("SELECT to_char((clock_timestamp()+interval '750 milliseconds') AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"')").fetch_one(tx.conn()).await?;
     tx.commit().await?;
@@ -213,9 +221,8 @@ async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
             },
         )
     };
-    let short = service
-        .dispatch(&worker, "short", page(4, "short-window", None))
-        .await
+    let short = smoke(service.dispatch(&worker, "short", page(4, "short-window", None)))
+        .await?
         .map_err(|p| p.title)?;
     let review: RepairReceipt = fixture::accepted(&short)?.decode()?;
     assert_eq!(review.certificate_ref, None);
@@ -225,6 +232,19 @@ async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
         .await
         .map_err(|p| p.title)?;
     assert_eq!(state.outcome, None);
+    for scope in isolation::foreign_scopes(&scope)? {
+        let outsider =
+            billium_store_pg::ExecutionContext::new(fixture::context(&scope)?, "checkout", false)?;
+        assert_eq!(
+            service
+                .execute(&outsider, ReadReconciliation(id.clone()))
+                .await
+                .err()
+                .ok_or("foreign reconciliation visible")?
+                .code(),
+            ProblemCode::ReferenceUnknown
+        );
+    }
     let capacity = async || -> Result<i64, Box<dyn Error>> {
         let mut tx = store.begin_read(&scope).await?;
         let held = sqlx::query_scalar(
@@ -244,6 +264,20 @@ async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
             .code(),
         ProblemCode::RecoveryRequired
     );
+    assert_eq!(review.cursor_out.as_deref(), Some("page-two"));
+    drop(service);
+    let service = PgExecution::new(fixture.connect().await?.1, None)
+        .with_driver(host.clone())
+        .with_absence_verifier(host.clone());
+    let recovered = service
+        .execute(&worker, ReadReconciliation(id.clone()))
+        .await
+        .map_err(|p| p.title)?;
+    let persisted = recovered.review.ok_or("missing review")?;
+    assert_eq!(persisted.review_ref, review.review_ref);
+    assert_eq!(persisted.cursor_out, review.cursor_out);
+    assert_eq!(persisted.retry_at, review.retry_at);
+    assert_eq!(recovered.window, state.window);
     let finish = |n| page(n, "complete", Some(review.review_ref.clone()));
     assert_eq!(
         service
@@ -260,15 +294,23 @@ async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
         .execute(tx.conn())
         .await?;
     tx.commit().await?;
-    let final_receipt = service
-        .dispatch(&worker, "finish", finish(7))
-        .await
-        .map_err(|p| p.title)?;
+    let competitor =
+        PgExecution::new(fixture.connect().await?.1, None).with_absence_verifier(host.clone());
+    let (a, b) = tokio::join!(
+        service.dispatch(&worker, "finish", finish(7)),
+        competitor.dispatch(&worker, "competing", finish(9))
+    );
+    let (winner, final_receipt, stale) = match (a, b) {
+        (Ok(r), Err(e)) => ("finish", r, e),
+        (Err(e), Ok(r)) => ("competing", r, e),
+        _ => return Err("expected one terminal review".into()),
+    };
+    assert_eq!(stale.code(), ProblemCode::RecoveryRequired);
     let repair: RepairReceipt = fixture::accepted(&final_receipt)?.decode()?;
     assert_eq!(repair.certificate_ref.as_deref(), Some("cert-complete"));
     assert_eq!(repair.retry_at, None);
     let replay = service
-        .dispatch(&worker, "finish", finish(8))
+        .dispatch(&worker, winner, finish(8))
         .await
         .map_err(|p| p.title)?;
     assert!(replay.replayed);
@@ -368,19 +410,51 @@ async fn incomplete_review_retains_hold_and_only_certified_absence_releases_it()
         ProblemCode::AuthDenied
     );
     let operator = operator.with_original_replay_permission();
-    let grant = service
+    let expired = service
+        .dispatch(
+            &operator,
+            "expired",
+            command(
+                26,
+                ReplayOriginal {
+                    approval_ref: "provider-ttl-expired".into(),
+                    ..request.clone()
+                },
+            ),
+        )
+        .await
+        .unwrap_err();
+    assert_eq!(expired.code(), ProblemCode::RecoveryRequired);
+    assert_eq!(host.replays.load(Ordering::SeqCst), 0);
+    let lost = service
         .dispatch(&operator, "replay", command(24, request.clone()))
         .await
+        .unwrap_err();
+    assert_eq!(lost.code(), ProblemCode::LookupUnavailable);
+    drop(service);
+    pg.restart()?;
+    let restarted = PgExecution::new(fixture.connect().await?.1, None)
+        .with_original_replay_authority(host.clone());
+    let recovered = restarted
+        .execute(&operator, ReadReconciliation(request.attempt_ref.clone()))
+        .await
         .map_err(|p| p.title)?;
-    fixture::accepted(&grant)?;
-    let duplicate = service
+    let committed = recovered.latest_replay.ok_or("lost replay grant")?;
+    assert_eq!(committed.attempt_ref, request.attempt_ref);
+    assert_eq!(
+        committed.request_digest,
+        format!("sha256:{}", "ab".repeat(32))
+    );
+    let duplicate = restarted
         .dispatch(&operator, "replay", command(25, request))
         .await
         .map_err(|p| p.title)?;
-    assert_eq!(duplicate.result, grant.result);
+    assert_eq!(
+        fixture::accepted(&duplicate)?.decode::<ReplayAuthorization>()?,
+        committed
+    );
     assert!(duplicate.replayed);
     assert_eq!(host.replays.load(Ordering::SeqCst), 1);
     assert_eq!(host.sends.load(Ordering::SeqCst), 2);
-    assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }

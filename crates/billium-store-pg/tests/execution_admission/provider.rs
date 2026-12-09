@@ -45,6 +45,7 @@ impl PaymentDriver<FinancialContext> for Driver {
 
 pub(super) async fn partial_capture(
     service: PgExecution,
+    fixture: &super::support::Fixture,
     ctx: &ExecutionContext,
     root: Reservation,
 ) -> Result<(), Box<dyn std::error::Error>> {
@@ -81,7 +82,14 @@ pub(super) async fn partial_capture(
         fixture::accepted(&refused).unwrap_err(),
         ProblemCode::RefundCapacityExceeded
     );
-    let capture = run("capture", send(13, PaymentAction::Capture, "capture-a", 50))
+    billium_testkit::TestPg19::shared()?.restart()?;
+    let recovery = PgExecution::new(fixture.connect().await?.1, None).with_driver(driver.clone());
+    let capture = recovery
+        .dispatch(
+            ctx,
+            "capture",
+            send(13, PaymentAction::Capture, "capture-a", 50),
+        )
         .await
         .map_err(|p| p.title)?;
     fixture::accepted(&capture)?;

@@ -42,6 +42,7 @@ pub(super) async fn installation(
     pg: &TestPg19,
 ) -> Result<
     (
+        support::Fixture,
         PgStore,
         TenantScope,
         ExecutionContext,
@@ -89,5 +90,5 @@ pub(super) async fn installation(
         expires_at: "2099-12-01T00:00:00Z".parse()?,
         merchant: merchant.clone(),
     };
-    Ok((store, scope, operator, writer, intent, lease))
+    Ok((fixture, store, scope, operator, writer, intent, lease))
 }

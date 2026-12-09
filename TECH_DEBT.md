@@ -50,36 +50,35 @@
 - [PASS-2] P2.4a — crates/billium-server/tests/ledger_http.rs:1 — §6a.3 exercise HTTP 202, foreign credentials/sellers, RFC 9457 errors and lost-response replay across PG 19 restart and concurrent submissions.
 - [PASS-2] P2.4a — plan/phases/phase-02-ledger/P2.4-ledger-pilot.md:1 — §6a.4 independent reviewer reproduces the scoped gate on the candidate SHA at CP2.
 
-- [PASS-2] P4.1 §6.3 — `crates/billium-store-pg/src/adapters/documents/issue.rs:1`. Reproduce PHP imported numbering history and the 600005/600006 legacy constraint validation before moving a live series. Compare rollback and restart replay with the PHP characterization.
-- [PASS-2] P4.1 PG19 and corrections — `crates/billium-store-pg/tests/document_numbering.rs:1`. Extend the two-issuer smoke to restart, cross-tenant RLS and contention matrices. Verify draft revision and tax-snapshot CAS, cumulative partial-credit tax allocation, positive correction, void/reissue, and linked act/UPD parity from the donor.
+- [PASS-2] P4.1 PG19 and corrections — `crates/billium-store-pg/tests/document_numbering.rs:1`. Verify cumulative partial-credit tax allocation, positive correction, void/reissue, and linked act/UPD issuance against the donor.
 - [PASS-2] P4.1 §6.4 — `plan/phases/phase-04-documents/P4.1-numbering.md:69`. Independent reviewer reruns §5 at the candidate SHA and records the result.
 
 - [PASS-2] P4.2 §6.3 — `crates/billium-store-pg/src/adapters/documents/render_workflow.rs:1`. Reproduce timeout after upload and webhook replay with durable delivery transitions. Verify unchanged legal number and complete delivery history.
 - [PASS-2] P4.2 PG19 — `crates/billium-store-pg/tests/document_numbering/render.rs:1`. Add restart and contention matrices around request, upload, attachment and relay. Exercise the full paired FORCE RLS matrix and signed HTTP authorization.
+- [PASS-2] P3.4a §6a.3 — `crates/billium-store-pg/src/adapters/schedule/correction.rs:23`. Сверить с PHP два повтора и возврат после смены цены, смену налоговой политики, распределение отрицательного delta по нескольким требованиям/счетам и release policies. PASS‑1 фиксирует исходный налог и проводит отрицательный delta по одной достаточной строке выпущенного счёта.
+- [PASS-2] P3.4a PG19 — `crates/billium-store-pg/tests/usage_correction_smoke.rs:98`. Воспроизвести рестарт вокруг commit, гонку разных ключей и замены head usage, устаревшие predecessor pins и изоляцию tenant/seller и владельца под FORCE RLS.
+- [PASS-2] P3.4a §6a.4 — `plan/phases/phase-03-commercial/P3.4-commercial-corrections.md:81`. Независимый ревьюер повторяет §5a на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+- [PASS-2] P4.2 §6.3 — `crates/billium-store-pg/src/adapters/documents/render_workflow.rs:1`. Retain and query complete document delivery history, including signed and rejected external envelopes.
 - [PASS-2] P4.2 donor edges — `crates/billium-store-pg/src/adapters/documents/render.rs:1`. Reproduce stale revision attachment, orphan retention/pin and cleanup races, asset allow-list and diagnostics redaction, and grant expiry from DocumentRenderTest.
 - [PASS-2] P4.2 §6.4 — `plan/phases/phase-04-documents/P4.2-rendering.md:66`. Independent reviewer reruns §5 at the candidate SHA and records the result.
 
-- [PASS-2] P5.1a §6a.3 — `crates/billium-store-pg/tests/execution_admission.rs:1`. Race the last minor and credential/route rotation against an active intent. Verify frozen account, route and lease, crash/restart replay and tenant/seller RLS on PG 19.
 - [PASS-2] P5.1a §6a.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
 
-- [PASS-2] P5.1b §6b.3 — `crates/billium-store-pg/tests/execution_admission/provider.rs:1`. Reproduce restart after provider effect, competing workers, callback/lookup races, provider TTL expiry independent of worker lease and cross-scope FORCE RLS.
 - [PASS-2] P5.1b §6b.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
 
-- [PASS-2] P5.2a §6a.3 — `crates/billium-store-pg/src/adapters/execution/callback.rs:1`. Exercise incomplete identity, changed source lineage, out-of-order material, unknown originals and retained-frame repair. Extend the immediate-charge reducer to child and cumulative material.
-- [PASS-2] P5.2a PG19 — `crates/billium-store-pg/tests/callback_custody.rs:1`. Cover restart between custody and reduction, competing reducers, callback versus provider lookup and cross-tenant/seller RLS.
+- [PASS-2] P5.2a §6a.3 — `crates/billium-store-pg/src/adapters/execution/callback.rs:1`. Extend the immediate-charge reducer to child and cumulative material and verify changed source lineage across revisions.
 - [PASS-2] P5.2a §6a.4 — `plan/phases/phase-05-execution/P5.2-evidence-repair.md:1`. Independent reviewer reruns §5a on the candidate SHA and records the result.
-- [PASS-2] P5.4a §6a.3 — `crates/billium-store-pg/src/adapters/collection/egress.rs:1`. Reproduce the revocation/dispatch barrier from ConsentGuardRaceScenario, restart at permit/egress boundaries, no-effect recovery after a revoked unsent permit, and original refund recovery after merchant rotation.
-- [PASS-2] P5.4a PG19 and consent edges — `crates/billium-store-pg/tests/collection_consent.rs:1`. Exercise cross-tenant and cross-seller FORCE RLS, concurrent authorization, host cancellation/tombstone variants, expired/superseded bindings, monthly caps and refund-adjusted collectible balance against the donor.
 - [PASS-2] P5.4a §6a.4 — `plan/phases/phase-05-execution/P5.4-collection.md:81`. Independent reviewer reruns §5a on the candidate SHA and attaches the result.
 
-- [PASS-2] P5.4b §6b.3 — `crates/billium-store-pg/src/adapters/collection/dunning/work.rs:1`. Reproduce restart after claim and after lost transport ACK, lease expiry and stale completion races, and duplicate signal replay across a fresh worker. Verify seller and tenant FORCE RLS, concurrent polling, late ledger changes and retry/horizon boundaries.
-- [PASS-2] P5.4b donor breadth — `crates/billium-collection/src/domain/dunning.rs:1`. Extend the reminder lane to the donor's saved-method and mandate execution/recovery via P5.4a guards, decline and backoff policies, grace/read-only/renewal signals, and recurring-owner and generation edge cases. Verify policy migration and operator override against the donor race and audit matrices.
+- [PASS-2] P5.4b donor breadth — `crates/billium-collection/src/domain/dunning.rs:1`. Extend the reminder scheduler to the donor’s saved-method and mandate steps via P5.4a guards, decline and backoff policies, grace/read-only/renewal signals, and recurring-owner and generation edges.
 - [PASS-2] P5.4b §6b.4 — `plan/phases/phase-05-execution/P5.4-collection.md:91`. Independent reviewer reruns §5b on the candidate SHA and attaches the result.
 
-- [PASS-2] P5.2b §6b.3 — `crates/billium-store-pg/tests/reconciliation.rs:1`. Interrupt a multi-page review and restart after replay authorization commits. Race claims, callback material and independent egress retirement under cross-tenant/seller RLS. Verify cursor, retry deadline, original request identity and single invocation survive restart.
 - [PASS-2] P5.2b §6b.4 — `plan/phases/phase-05-execution/P5.2-evidence-repair.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
 
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/work.rs:17`. Проверить потерю ответа, поздний и повторный callback, коррекцию и повтор lookup по неизменному external ID. Воспроизвести рестарт и конкуренцию claim/finish на PG 19, усилить backoff и проверить изоляцию tenant/seller/namespace под FORCE RLS.
+- [PASS-2] P6.1a §6a.3 — `crates/billium-finbridge/src/application/mod.rs:1`. Reproduce vector 009 redelivery at 99012 and same-ref changed economics at 99013, including the consumer's PAYLOAD_CONFLICT_SAME_FACT_REF classification.
+- [PASS-2] P6.1a §6a.4 — `plan/phases/phase-06-finbridge/P6.1-accounting-facts.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
+- [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/work.rs:17`. Усилить политику backoff сверх текущего фиксированного интервала в 60 секунд.
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/commands.rs:122`. Сверить исключительные эффекты и provenance, независимые версии политики коррекции и проекцию внешних подтверждений с закреплёнными PHP-сценариями.
 - [PASS-2] P5.3 §6.4 — `plan/phases/phase-05-execution/P5.3-fiscal.md:66`. Независимый ревьюер воспроизводит §5 на SHA кандидата и прикладывает SHA, команду и итог.
 

@@ -1,18 +1,22 @@
 //! PHP numbering characterization through PostgreSQL and the production command bus.
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/foreign_scopes.rs"]
+mod isolation;
 #[path = "support/ledger.rs"]
 mod ledger;
 #[path = "support/receivables.rs"]
 mod ledger_fixture;
+#[path = "document_numbering/legacy.rs"]
+mod legacy;
 #[path = "document_numbering/render.rs"]
 mod render;
+#[path = "support/smoke_timer.rs"]
+mod smoke_timer;
+use smoke_timer::smoke;
 mod support;
 
-use std::{
-    error::Error,
-    time::{Duration, Instant},
-};
+use std::error::Error;
 
 use billium_core::{DecimalId, Money, PrefixedUlid, ProblemCode, RoundingMode, UtcTimestamp};
 use billium_documents::{
@@ -180,14 +184,13 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
     ).execute(setup.conn()).await?;
     setup.commit().await?;
 
-    let start = Instant::now();
     let ledger = Ledger {
         store: store.clone(),
         ctx: context(&scope)?,
         at: "2026-12-01T10:00:00Z".parse()?,
     };
     let docs = PgDocuments::new(store.clone()).with_event_destinations(vec!["billing".into()])?;
-    let second_docs = PgDocuments::new(second_store);
+    let second_docs = PgDocuments::new(second_store.clone());
     let at = ledger.at;
     let ctx = &ledger.ctx;
     let revision = DecimalId::new(1)?;
@@ -226,9 +229,29 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
         )?;
     }
 
+    let next = legacy::validated_next_number(pg).await?;
+    let mut tx = store.begin_write(&scope).await?;
+    assert_eq!(sqlx::query("UPDATE billium_document_series SET next_number=$1 WHERE series_ref=$2 AND period_key='2026' AND next_number=1")
+        .bind(next).bind(entity("ser",1)?.as_str()).execute(tx.conn()).await?.rows_affected(),1);
+    tx.commit().await?;
     let first = draft(&ledger, &docs, 1).await?;
     let second = draft(&ledger, &docs, 2).await?;
     let third = draft(&ledger, &docs, 3).await?;
+    let encoded = JsonObject::encode(&third)?;
+    let mut stale: IssueInvoiceDocument = encoded.decode()?;
+    stale.ledger.expected_revision = Some(2);
+    let mut altered: IssueInvoiceDocument = encoded.decode()?;
+    altered.document.approved_snapshot_digest = format!("sha256:{}", "b".repeat(64));
+    for (n, key, issue) in [
+        (47, "stale-draft", stale),
+        (48, "changed-snapshot", altered),
+    ] {
+        let receipt = docs
+            .dispatch(ctx, key, command(n, at, issue)?)
+            .await
+            .map_err(|p| p.title)?;
+        assert_eq!(accepted(&receipt).err(), Some(ProblemCode::InvoiceFrozen));
+    }
     let (a, b) = tokio::join!(
         docs.dispatch(ctx, "issue-1", command(41, at, first)?),
         second_docs.dispatch(ctx, "issue-2", command(42, at, second)?),
@@ -241,7 +264,7 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
     ];
     numbers.sort_unstable();
     // a3910f4 DocumentsCharacterizationTest::test_legal_document_issue_numbering_receipt_display_metadata_and_void.
-    assert_eq!(numbers, ["INV-2026-000001", "INV-2026-000002"]);
+    assert_eq!(numbers, ["INV-2026-003010", "INV-2026-003011"]);
     assert_eq!(
         (a.subtotal.minor, a.tax.minor, a.total.minor),
         (10_000, 2_000, 12_000)
@@ -261,6 +284,7 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
     );
     let mut third: IssueInvoiceDocument = saved.decode()?;
     third.document.legal_document_ref = third_ref;
+    let retry = JsonObject::encode(&third)?;
     let third: LegalDocument = accepted(
         &docs
             .dispatch(ctx, "issue-3", command(44, at, third)?)
@@ -268,7 +292,18 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
             .map_err(|p| p.title)?,
     )?
     .decode()?;
-    assert_eq!(third.number.legal_number, "INV-2026-000003");
+    assert_eq!(third.number.legal_number, "INV-2026-003012");
+    pg.restart()?;
+    let restarted = PgDocuments::new(fixture.connect().await?.1);
+    let replay = smoke(restarted.dispatch(
+        ctx,
+        "issue-3",
+        command(46, at, retry.decode::<IssueInvoiceDocument>()?)?,
+    ))
+    .await?
+    .map_err(|p| p.title)?;
+    assert!(replay.replayed);
+    assert_eq!(accepted(&replay)?.decode::<LegalDocument>()?, third);
     let journal = docs
         .execute(
             &scope,
@@ -284,7 +319,7 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
             .iter()
             .map(|n| n.number.sequence_number.get())
             .collect::<Vec<_>>(),
-        [1, 2, 3]
+        [3010, 3011, 3012]
     );
 
     let currency = a.total.currency;
@@ -337,6 +372,26 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
             .map_err(|p| p.title)?,
         Some(credit)
     );
+    for foreign in isolation::foreign_scopes(&scope)? {
+        assert!(
+            docs.execute(&foreign, ReadLegalDocument(a.legal_document_ref.clone()))
+                .await
+                .map_err(|p| p.title)?
+                .is_none()
+        );
+        assert!(
+            docs.execute(
+                &foreign,
+                ReadNumberJournal {
+                    series_ref: entity("ser", 1)?,
+                    period_key: "2026".into()
+                }
+            )
+            .await
+            .map_err(|p| p.title)?
+            .is_empty()
+        );
+    }
     let foreign = TenantScope::new(
         support::TENANT,
         "documents-installation",
@@ -360,11 +415,6 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
     .bind(id(43)?.as_str()).fetch_one(tx.conn()).await?;
     tx.commit().await?;
     assert_eq!(counts, (3, 1, 4, 0));
-    render::smoke(&store, ctx, at, &a, &foreign).await?;
-    assert!(
-        start.elapsed() < Duration::from_secs(5),
-        "document smoke took {:?}",
-        start.elapsed()
-    );
+    render::smoke(&store, &second_store, ctx, at, &a).await?;
     Ok(())
 }

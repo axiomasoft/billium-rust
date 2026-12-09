@@ -9,7 +9,6 @@ use std::{
         Arc, Mutex,
         atomic::{AtomicBool, Ordering},
     },
-    time::{Duration, Instant},
 };
 
 use billium_collection::{
@@ -23,19 +22,23 @@ use billium_execution::{
     PaymentDriver, PaymentIntent, ProviderOperation, ProviderOutcome, RegisterMerchant,
     Reservation, WriterAdmission, WriterLease,
 };
-use billium_ledger::{RecordObligation, prepare_command};
+
 use billium_platform::ExecutionRoute;
 use billium_ports::{CommandBus, PortFuture, SemanticQuery};
 use billium_store_pg::{
-    ExecutionContext, FinancialContext, PgCollection, PgExecution, PgFinancialRunner, PgStore,
-    ReceivableHandler, TenantScope,
+    ExecutionContext, FinancialContext, PgCollection, PgExecution, PgStore, TenantScope,
 };
 use billium_testkit::TestPg19;
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/foreign_scopes.rs"]
+mod isolation;
 #[path = "support/receivables.rs"]
 mod ledger_fixture;
+#[path = "support/smoke_timer.rs"]
+mod smoke_timer;
+use smoke_timer::smoke;
 mod support;
 use ledger_fixture::{accepted, context, id};
 
@@ -51,107 +54,32 @@ fn command<C>(n: u64, input: C) -> ExecutionCommand<C> {
     }
 }
 
-fn revoke(key: ConsentKey) -> CollectionAction {
+fn revoke(key: ConsentKey, kind: TombstoneKind) -> CollectionAction {
     CollectionAction::Revoke(RevokeConsent {
         key,
         fence: ConsentFence {
             source_revision: 2,
             cancellation_generation: 1,
         },
-        expected_guard_revision: Some(DecimalId::new(1).unwrap()),
+        expected_guard_revision: Some(DecimalId::new(2).unwrap()),
         reason: "customer-revoked".into(),
         evidence_digest: evidence(),
-        kind: TombstoneKind::ConsentRevoked,
+        kind,
     })
 }
 
-struct HostGuard {
-    store: PgStore,
-    revoke_on_next_lookup: AtomicBool,
-}
-
-impl CollectionConsentGuard<FinancialContext> for HostGuard {
-    fn current_authority<'a>(
-        &'a self,
-        ctx: &'a FinancialContext,
-        key: &'a ConsentKey,
-    ) -> PortFuture<'a, HostConsentAuthority> {
-        Box::pin(async move {
-            if self.revoke_on_next_lookup.swap(false, Ordering::SeqCst) {
-                let bus = PgCollection::new(
-                    self.store.clone(),
-                    Arc::new(Self {
-                        store: self.store.clone(),
-                        revoke_on_next_lookup: AtomicBool::new(false),
-                    }),
-                );
-                let operator = ExecutionContext::new(ctx.clone(), "payments", true)?;
-                let receipt = bus
-                    .dispatch(
-                        &operator,
-                        "revoke-during-egress",
-                        command(70, revoke(key.clone())),
-                    )
-                    .await?;
-                accepted(&receipt)?;
-            }
-            // Return stale affirmative host evidence to exercise the local guard.
-            Ok(HostConsentAuthority {
-                key: key.clone(),
-                fence: ConsentFence {
-                    source_revision: 1,
-                    cancellation_generation: 0,
-                },
-                active: true,
-            })
-        })
-    }
-}
-
-struct Writer(WriterLease);
-
-impl WriterAdmission<FinancialContext> for Writer {
-    fn verify<'a>(
-        &'a self,
-        _: &'a FinancialContext,
-        _: &'a str,
-        _: &'a PaymentIntent,
-    ) -> PortFuture<'a, WriterLease> {
-        Box::pin(async { Ok(self.0.clone()) })
-    }
-}
-
-#[derive(Default)]
-struct Driver(Mutex<Vec<PaymentAttempt>>);
-
-impl PaymentDriver<FinancialContext> for Driver {
-    fn perform<'a>(
-        &'a self,
-        _: &'a FinancialContext,
-        _: &'a str,
-        attempt: &'a PaymentAttempt,
-    ) -> PortFuture<'a, ProviderOutcome> {
-        Box::pin(async {
-            self.0.lock().unwrap().push(attempt.clone());
-            Ok(ProviderOutcome::Confirmed)
-        })
-    }
-
-    fn find<'a>(
-        &'a self,
-        _: &'a FinancialContext,
-        _: &'a str,
-        _: &'a PaymentAttempt,
-    ) -> PortFuture<'a, ProviderOutcome> {
-        Box::pin(async { Err(ProblemCode::LookupUnavailable.into()) })
-    }
-}
+#[path = "collection_consent/balance.rs"]
+mod balance;
+#[path = "collection_consent/host.rs"]
+mod host;
+#[path = "support/ledger.rs"]
+mod ledger;
+use host::{Driver, HostGuard, Writer};
 
 #[tokio::test]
 async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
 -> Result<(), Box<dyn Error>> {
     let pg = TestPg19::shared()?;
-    let started = Instant::now();
     let fixture = support::Fixture::install(pg).await?;
     let (_, store) = fixture.connect().await?;
     let scope = TenantScope::new(support::TENANT, "inst", "seller-a", "test")?;
@@ -215,94 +143,149 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
         .map_err(|p| p.title)?;
     accepted(&receipt)?;
 
-    let ledger = PgFinancialRunner::new(
-        store.clone(),
-        ReceivableHandler::<RecordObligation>::new(at),
-    );
-    for n in [10, 20] {
-        let obligation_ref = format!("debt-{n}");
-        let debt = RecordObligation {
-            billing_account_ref: "billing-a".into(),
-            obligation_ref: obligation_ref.clone(),
-            basis_ref: format!("basis-{n}"),
-            customer_ref: "customer-a".into(),
-            component_ref: "component-a".into(),
-            money,
-            terms_digest: evidence(),
-            price_version_ref: None,
-            tax_snapshot_ref: None,
-            due_policy: None,
-        };
-        let receipt = ledger
-            .dispatch(&ctx, &obligation_ref, prepare_command(id(n)?, &debt)?)
-            .await
-            .map_err(|p| p.title)?;
-        accepted(&receipt)?;
+    let ledger = ledger::Ledger {
+        store: store.clone(),
+        ctx: ctx.clone(),
+        at,
+    };
+    for (n, purpose, evidence_ref) in [
+        (20, ConsentPurpose::RecurringCharge, "signed-consent"),
+        (10, ConsentPurpose::DunningRetry, "mandate-a1"),
+    ] {
+        let (obligation_ref, other_debt) = balance::obligations(&ledger, n, money).await?;
         let key = ConsentKey {
             consent_ref: format!("consent-{n}"),
-            billing_account_ref: debt.billing_account_ref,
-            consent_version: DecimalId::new(1)?,
+            billing_account_ref: other_debt.billing_account_ref,
+            consent_version: DecimalId::new(2)?,
         };
-        let receipt = collection
-            .dispatch(
-                &operator,
-                &format!("binding-{n}"),
-                command(
-                    n + 1,
-                    CollectionAction::Bind(Box::new(ConsentBinding {
-                        key: key.clone(),
-                        customer_ref: debt.customer_ref,
-                        payment_method_ref: "saved-method-a".into(),
-                        merchant_account_ref: merchant.account_ref.clone(),
-                        merchant_revision_ref: merchant.revision_ref.clone(),
-                        evidence_ref: "signed-consent".into(),
-                        evidence_digest: evidence(),
-                        fence: ConsentFence {
-                            source_revision: 1,
-                            cancellation_generation: 0,
-                        },
-                        supersedes_consent_version: None,
-                        allowed_purposes: vec![ConsentPurpose::RecurringCharge],
-                        allowed_currencies: vec![money.currency],
-                        per_charge_cap: Some(money),
-                        per_period_cap: None,
-                        valid_from: "2000-01-01T00:00:00Z".parse()?,
-                        valid_until: None,
-                    })),
-                ),
-            )
-            .await
-            .map_err(|p| p.title)?;
-        accepted(&receipt)?;
-
-        let authorize = |operation_ref: String| {
+        let binding = ConsentBinding {
+            key: key.clone(),
+            customer_ref: other_debt.customer_ref,
+            payment_method_ref: "saved-method-a".into(),
+            merchant_account_ref: merchant.account_ref.clone(),
+            merchant_revision_ref: merchant.revision_ref.clone(),
+            evidence_ref: evidence_ref.into(),
+            evidence_digest: evidence(),
+            fence: ConsentFence {
+                source_revision: 1,
+                cancellation_generation: 0,
+            },
+            supersedes_consent_version: Some(DecimalId::new(1)?),
+            allowed_purposes: vec![purpose],
+            allowed_currencies: vec![money.currency],
+            per_charge_cap: Some(money),
+            per_period_cap: Some(money),
+            valid_from: "2000-01-01T00:00:00Z".parse()?,
+            valid_until: None,
+        };
+        let mut expired = binding.clone();
+        expired.key.consent_version = DecimalId::new(1)?;
+        expired.supersedes_consent_version = None;
+        expired.valid_until = Some("2001-01-01T00:00:00Z".parse()?);
+        let old_key = expired.key.clone();
+        let bind = async |seq, key: String, binding| {
+            collection
+                .dispatch(
+                    &operator,
+                    &key,
+                    command(seq, CollectionAction::Bind(Box::new(binding))),
+                )
+                .await
+        };
+        accepted(
+            &bind(n + 30, format!("expired-{n}"), expired)
+                .await
+                .map_err(|p| p.title)?,
+        )?;
+        let authorize = |key: &ConsentKey, operation_ref: String| {
             CollectionAction::Authorize(AuthorizeCollection {
                 key: key.clone(),
                 obligation_ref: obligation_ref.clone(),
                 intent_ref: operation_ref.clone(),
                 operation_ref,
                 requested: Money::new(900, money.currency),
-                purpose: ConsentPurpose::RecurringCharge,
+                purpose,
             })
         };
-        let receipt = collection
-            .dispatch(
-                &caller,
-                &format!("authorize-{n}"),
-                command(n + 2, authorize(format!("charge-{n}"))),
-            )
+        let stale = |seq| command(seq, authorize(&old_key, format!("expired-charge-{n}")));
+        let denied = collection
+            .dispatch(&caller, &format!("expired-charge-{n}"), stale(n + 32))
             .await
             .map_err(|p| p.title)?;
-        let auth: CollectionAuthorization = accepted(&receipt)?.decode()?;
+        assert_eq!(
+            accepted(&denied).err(),
+            Some(ProblemCode::OperationFinancialHold)
+        );
+        accepted(
+            &bind(n + 1, format!("current-{n}"), binding)
+                .await
+                .map_err(|p| p.title)?,
+        )?;
+        let denied = collection
+            .dispatch(&caller, &format!("superseded-{n}"), stale(n + 33))
+            .await;
+        assert_eq!(
+            denied
+                .map_err(|p| p.code())
+                .and_then(|r| accepted(&r).map(|_| ())),
+            Err(ProblemCode::AuthDenied)
+        );
+        let competitor = PgCollection::new(fixture.connect().await?.1, host.clone());
+        let keys = [format!("authorize-{n}"), format!("competing-{n}")];
+        let (a, b) = tokio::join!(
+            collection.dispatch(
+                &caller,
+                &keys[0],
+                command(n + 2, authorize(&key, format!("charge-{n}")))
+            ),
+            competitor.dispatch(
+                &caller,
+                &keys[1],
+                command(n + 34, authorize(&key, format!("charge-{n}")))
+            ),
+        );
+        let receipts = [a.map_err(|p| p.title)?, b.map_err(|p| p.title)?];
+        assert_eq!(
+            receipts
+                .iter()
+                .filter_map(|r| accepted(r).err())
+                .collect::<Vec<_>>(),
+            [ProblemCode::OperationFinancialHold]
+        );
+        let auth: CollectionAuthorization = receipts
+            .iter()
+            .find_map(|r| accepted(r).ok())
+            .ok_or("no authorized debit")?
+            .decode()?;
         assert_eq!(auth.intent.money, money);
-        let receipt = execution
+        let requested = CollectionAction::Authorize(AuthorizeCollection {
+            key: key.clone(),
+            obligation_ref: other_debt.obligation_ref,
+            intent_ref: format!("excess-{n}"),
+            operation_ref: format!("over-cap-{n}"),
+            requested: Money::new(1, money.currency),
+            purpose,
+        });
+        let excess = collection
             .dispatch(
                 &caller,
-                &format!("reserve-{n}"),
-                command(n + 3, auth.intent.clone()),
+                &format!("monthly-cap-{n}"),
+                command(250 + n, requested),
             )
             .await
             .map_err(|p| p.title)?;
+        assert_eq!(
+            accepted(&excess).err(),
+            Some(ProblemCode::OperationFinancialHold)
+        );
+
+        let receipt = smoke(execution.dispatch(
+            &caller,
+            &format!("reserve-{n}"),
+            command(n + 3, auth.intent.clone()),
+        ))
+        .await?
+        .map_err(|p| p.title)?;
         let root: Reservation = accepted(&receipt)?.decode()?;
 
         let send = |action, operation_ref: String, minor, step| DispatchPayment {
@@ -336,17 +319,81 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
                 result.unwrap_err().code(),
                 ProblemCode::OperationFinancialHold
             );
-        } else {
-            accepted(&result.map_err(|p| p.title)?)?;
-            let receipt = collection
+            let recovery =
+                PgExecution::new(fixture.connect().await?.1, None).with_driver(driver.clone());
+            let receipt = recovery
                 .dispatch(
-                    &operator,
-                    "revoke-charged",
-                    command(n + 5, revoke(key.clone())),
+                    &caller,
+                    &format!("dispatch-{n}"),
+                    send(
+                        PaymentAction::Execute,
+                        format!("charge-{n}"),
+                        money.minor,
+                        8,
+                    ),
                 )
                 .await
                 .map_err(|p| p.title)?;
-            accepted(&receipt)?;
+            let found: serde_json::Value = accepted(&receipt)?.decode()?;
+            assert_eq!(found["outcome"], "declined");
+        } else {
+            accepted(&result.map_err(|p| p.title)?)?;
+            let competitor = PgCollection::new(fixture.connect().await?.1, host.clone());
+            let (left, right) = tokio::join!(
+                collection.dispatch(
+                    &operator,
+                    "revoke-charged",
+                    command(n + 5, revoke(key.clone(), TombstoneKind::ConsentRevoked))
+                ),
+                competitor.dispatch(
+                    &operator,
+                    "revoke-concurrent",
+                    command(75, revoke(key.clone(), TombstoneKind::ConsentRevoked))
+                ),
+            );
+            let outcomes = [left, right].map(|r| {
+                r.map_err(|p| p.code())
+                    .and_then(|r| accepted(&r).map(|_| ()))
+            });
+            assert!(matches!(
+                outcomes,
+                [Ok(()), Err(ProblemCode::IdempotencyConflict)]
+                    | [Err(ProblemCode::IdempotencyConflict), Ok(())]
+            ));
+            let mut rotated = merchant.clone();
+            rotated.revision_ref = "merchant-v2".into();
+            rotated.credential_revision_ref = "credential-v2".into();
+            rotated.route.executor_ref = "new-executor".into();
+            let rotation = execution
+                .dispatch(
+                    &operator,
+                    "rotate",
+                    command(
+                        80,
+                        RegisterMerchant {
+                            previous_revision_ref: Some(merchant.revision_ref.clone()),
+                            merchant: rotated,
+                            capacity: Money::new(2000, money.currency),
+                        },
+                    ),
+                )
+                .await
+                .map_err(|p| p.title)?;
+            accepted(&rotation)?;
+            for scope in isolation::foreign_scopes(&scope)? {
+                let outsider = ExecutionContext::new(context(&scope)?, "payments", false)?;
+                assert_eq!(
+                    collection
+                        .execute(
+                            &outsider,
+                            ReadOriginalRefundRoute(root.reservation_ref.clone())
+                        )
+                        .await
+                        .unwrap_err()
+                        .code(),
+                    ProblemCode::ReferenceUnknown
+                );
+            }
             let route = collection
                 .execute(
                     &caller,
@@ -362,6 +409,8 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
                 .execute(&caller, ReadCollectionBinding(root.reservation_ref.clone()))
                 .await
                 .map_err(|p| p.title)?;
+            assert_eq!(original.evidence_ref, evidence_ref);
+            assert_eq!(auth.purpose, purpose);
             assert_eq!(original.payment_method_ref, "saved-method-a");
             let refund = execution
                 .dispatch(
@@ -377,7 +426,7 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
             .dispatch(
                 &caller,
                 &format!("future-{n}"),
-                command(n + 7, authorize(format!("future-charge-{n}"))),
+                command(n + 7, authorize(&key, format!("future-charge-{n}"))),
             )
             .await
             .map_err(|p| p.title)?;
@@ -403,7 +452,7 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
         rows,
         vec![
             ("charge-10".into(), Some("confirmed".into())),
-            ("charge-20".into(), None)
+            ("charge-20".into(), Some("declined".into()))
         ]
     );
     assert_eq!(events, 2);
@@ -412,11 +461,5 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
     assert_eq!(calls[0].operation.action, PaymentAction::Execute);
     assert_eq!(calls[1].operation.action, PaymentAction::Refund);
     assert_eq!(calls[1].reservation.admission.merchant, merchant);
-    let elapsed = started.elapsed();
-    eprintln!("collection consent smoke: {elapsed:?}");
-    assert!(
-        elapsed < Duration::from_secs(5),
-        "collection smoke took {elapsed:?}"
-    );
     Ok(())
 }

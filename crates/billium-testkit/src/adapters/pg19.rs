@@ -173,10 +173,12 @@ impl<const MAJOR: u32> TestPostgres<MAJOR> {
             .args(["exec", "-u", "postgres", &self.name, "sh", "-ec",
                 r#"touch /tmp/restart-postgres
                    pg_ctl -D "$PGDATA" -m immediate -W stop
-                   for attempt in $(seq 1 300); do
+                   for attempt in $(seq 1 1800); do
                        if test ! -f /tmp/restart-postgres && pg_isready -qh 127.0.0.1; then exit 0; fi
                        sleep 0.1
                    done
+                   echo "PostgreSQL did not finish crash recovery within three minutes" >&2
+                   pg_ctl -D "$PGDATA" status >&2 || true
                    exit 1"#])
             .output()?;
         if output.status.success() {
