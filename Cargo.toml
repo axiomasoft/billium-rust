@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/billium-ci", "crates/billium-core", "crates/billium-ports", "crates/billium-wire"]
+members = ["crates/billium-ci", "crates/billium-core", "crates/billium-ctx", "crates/billium-ports", "crates/billium-wire"]
 resolver = "3"
 
 [workspace.package]
