@@ -18,7 +18,7 @@
 | P2.1a | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [DONE] | [PASS-1: CORE] | `3094b4911eec` |
 | P2.1b | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [DONE] | [PASS-1: CORE] | `4c3185492835` |
 | P2.2 | [P2.2 Наблюдения платежей и восстановление очереди](plan/phases/phase-02-ledger/P2.2-observations.md) | M1-Core | [DONE] | [PASS-1: CORE] | `71d1c2526b1b` |
-| P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](plan/phases/phase-02-ledger/P2.3-settlements.md) | M1-Core | [PENDING] | — | — |
+| P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](plan/phases/phase-02-ledger/P2.3-settlements.md) | M1-Core | [DONE] | [PASS-1: CORE] | `9e1ddd962887` |
 | P2.4a | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
 | P2.4b | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
 | P3.1a | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [DONE] | [PASS-1: CORE] | `fced39b57756` |
