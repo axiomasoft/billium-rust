@@ -1,7 +1,7 @@
 use billium_core::{ProblemCode, scan_json_strict};
 use billium_ledger::{
-    DueCursor, DueObligations, DuePage, Invoice, InvoiceLine, Obligation, ReadInvoice,
-    ReadObligation,
+    CorrectionEntry, DueCursor, DueObligations, DuePage, Invoice, InvoiceLine, Obligation,
+    ReadInvoice, ReadInvoiceCorrections, ReadObligation,
 };
 use billium_platform::{JsonObject, valid_reference};
 use billium_ports::{PortFuture, SemanticQuery};
@@ -22,7 +22,7 @@ fn obligation(row: PgRow) -> Result<Obligation, ProblemCode> {
         terms_digest: row.try_get("terms_digest").map_err(unavailable)?,
         status: row.try_get("status").map_err(unavailable)?,
         open: money(
-            row.try_get("amount_due_minor").map_err(unavailable)?,
+            row.try_get("open_minor").map_err(unavailable)?,
             row.try_get("currency").map_err(unavailable)?,
         )?,
         invoice_ref: row.try_get("invoice_ref").map_err(unavailable)?,
@@ -58,7 +58,7 @@ impl SemanticQuery<ReadInvoice> for PgStore {
     fn execute<'a>(&'a self, ctx: &'a TenantScope, query: ReadInvoice) -> PortFuture<'a, Invoice> {
         Box::pin(async move {
             let mut tx = self.begin_read(ctx).await.map_err(problem)?;
-            let row = sqlx::query("SELECT id,status,revision,currency,total_minor,tax_minor,subtotal_minor,snapshot::text,
+            let row = sqlx::query("SELECT id,status,revision,currency,total_minor,total_minor-credited_minor AS open_minor,tax_minor,subtotal_minor,snapshot::text,
                 to_char(issued_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS issued_at
                 FROM billium_invoice WHERE billing_account_ref=$1 AND invoice_ref=$2")
                 .bind(&query.account).bind(&query.reference).fetch_optional(tx.conn()).await.map_err(unavailable)?
@@ -91,6 +91,7 @@ impl SemanticQuery<ReadInvoice> for PgStore {
                     .transpose()
                     .map_err(|_| ProblemCode::LookupUnavailable)?,
                 total: money(row.try_get("total_minor").map_err(unavailable)?, currency)?,
+                open: money(row.try_get("open_minor").map_err(unavailable)?, currency)?,
                 tax: money(row.try_get("tax_minor").map_err(unavailable)?, currency)?,
                 subtotal: money(
                     row.try_get("subtotal_minor").map_err(unavailable)?,
@@ -147,7 +148,7 @@ impl SemanticQuery<DueObligations> for PgStore {
                 return Err(ProblemCode::ReferenceUnknown.into());
             }
             let rows = sqlx::query("SELECT * FROM billium_obligation_view WHERE billing_account_ref=$1
-                AND amount_due_minor>0 AND due_at <= $2::text::timestamptz AND (collection_eligible_at IS NULL OR collection_eligible_at <= $2::text::timestamptz)
+                AND open_minor>0 AND due_at <= $2::text::timestamptz AND (collection_eligible_at IS NULL OR collection_eligible_at <= $2::text::timestamptz)
                 AND ($3::text IS NULL OR (due_at,id) > ($3::text::timestamptz,$4)) ORDER BY due_at,id LIMIT $5")
                 .bind(&query.account).bind(&as_of).bind(after.map(|c| c.due_at.to_string())).bind(after.map(|c| c.id.as_str()))
                 .bind(i64::from(query.limit)+1).fetch_all(tx.conn()).await.map_err(unavailable)?;
@@ -175,6 +176,60 @@ impl SemanticQuery<DueObligations> for PgStore {
             };
             tx.commit().await.map_err(problem)?;
             Ok(DuePage { obligations, next })
+        })
+    }
+}
+
+impl SemanticQuery<ReadInvoiceCorrections> for PgStore {
+    type Context = TenantScope;
+    type Output = Vec<CorrectionEntry>;
+
+    fn execute<'a>(
+        &'a self,
+        ctx: &'a TenantScope,
+        query: ReadInvoiceCorrections,
+    ) -> PortFuture<'a, Vec<CorrectionEntry>> {
+        Box::pin(async move {
+            let mut tx = self.begin_read(ctx).await.map_err(problem)?;
+            let id: String = sqlx::query_scalar(
+                "SELECT id FROM billium_invoice WHERE billing_account_ref=$1 AND invoice_ref=$2",
+            )
+            .bind(&query.account)
+            .bind(&query.invoice_ref)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(unavailable)?
+            .ok_or(ProblemCode::ReferenceUnknown)?;
+            let rows = sqlx::query("SELECT receipt_id,issue_receipt_id,kind,evidence,
+                to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at
+                FROM billium_receivable_correction c WHERE billing_account_ref=$1 AND (invoice_id=$2 OR
+                    obligation_id IN (SELECT obligation_id FROM billium_invoice_line WHERE invoice_id=$2))
+                ORDER BY occurred_at,receipt_id")
+                .bind(query.account).bind(id).fetch_all(tx.conn()).await.map_err(unavailable)?;
+            let entries = rows
+                .into_iter()
+                .map(|row| {
+                    let receipt: &str = row.try_get("receipt_id").map_err(unavailable)?;
+                    let issue: Option<&str> =
+                        row.try_get("issue_receipt_id").map_err(unavailable)?;
+                    let at: &str = row.try_get("at").map_err(unavailable)?;
+                    let evidence: &str = row.try_get("evidence").map_err(unavailable)?;
+                    Ok::<_, ProblemCode>(CorrectionEntry {
+                        receipt_id: receipt
+                            .parse()
+                            .map_err(|_| ProblemCode::LookupUnavailable)?,
+                        issue_receipt_id: issue
+                            .map(str::parse)
+                            .transpose()
+                            .map_err(|_| ProblemCode::LookupUnavailable)?,
+                        kind: row.try_get("kind").map_err(unavailable)?,
+                        occurred_at: at.parse().map_err(|_| ProblemCode::LookupUnavailable)?,
+                        evidence: JsonObject::parse(evidence.as_bytes())?,
+                    })
+                })
+                .collect::<Result<Vec<_>, _>>()?;
+            tx.commit().await.map_err(problem)?;
+            Ok(entries)
         })
     }
 }

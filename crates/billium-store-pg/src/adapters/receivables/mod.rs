@@ -1,3 +1,5 @@
+mod corrections;
+mod credit_note;
 mod invoice;
 mod queries;
 
@@ -15,8 +17,7 @@ use serde_json::json;
 use super::receipt::unavailable;
 use crate::TenantTx;
 
-/// Installed operation for `PgFinancialRunner`, parameterized by RecordObligation,
-/// CreateInvoice or IssueInvoice. Bind the host's clock instant for this dispatch.
+/// Installed receivable command or correction for `PgFinancialRunner`. Bind the host's clock instant for this dispatch.
 pub struct ReceivableHandler<C> {
     at: UtcTimestamp,
     command: PhantomData<fn() -> C>,

@@ -7,6 +7,6 @@ mod domain;
 mod ports;
 
 pub use adapters::prepare_command;
-pub use application::{CreateInvoice, IssueInvoice, RecordObligation};
-pub use domain::{DuePolicy, InvoiceLineInput, InvoiceTotals};
+pub use application::*;
+pub use domain::{DuePolicy, InvoiceLineInput, InvoiceTotals, adjusted_balance};
 pub use ports::*;

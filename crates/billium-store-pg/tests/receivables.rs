@@ -7,16 +7,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use billium_core::{Money, PrefixedUlid, ProblemCode, UtcTimestamp};
+use billium_core::{Money, ProblemCode, UtcTimestamp};
 use billium_ledger::{
     CreateInvoice, DueObligations, DuePolicy, InvoiceLineInput, IssueInvoice, ReadInvoice,
     ReadObligation, RecordObligation, prepare_command,
 };
-use billium_platform::{CommandReceipt, JsonObject, ReceiptResult};
+use billium_platform::JsonObject;
 use billium_ports::{CommandBus, SemanticQuery};
-use billium_store_pg::{
-    AdoptedSession, FinancialContext, PgFinancialRunner, ReceivableHandler, TenantScope,
-};
+use billium_store_pg::{PgFinancialRunner, ReceivableHandler, TenantScope};
 use billium_testkit::TestPg19;
 use serde_json::json;
 
@@ -25,16 +23,9 @@ mod active_session;
 mod support;
 use support::{Fixture, TENANT};
 
-fn id(n: u64) -> Result<PrefixedUlid, billium_core::UlidError> {
-    PrefixedUlid::from_parts("cmd", 0, 0, n)
-}
-
-fn accepted(receipt: &CommandReceipt) -> Result<&JsonObject, ProblemCode> {
-    match &receipt.result {
-        ReceiptResult::Accepted { body, .. } => Ok(body),
-        ReceiptResult::Refused(refusal) => Err(refusal.problem),
-    }
-}
+#[path = "support/receivables.rs"]
+mod ledger_fixture;
+use ledger_fixture::{accepted, context, id};
 
 #[tokio::test]
 async fn record_draft_issue_and_replay_through_financial_bus() -> Result<(), Box<dyn Error>> {
@@ -44,19 +35,7 @@ async fn record_draft_issue_and_replay_through_financial_bus() -> Result<(), Box
     let (_, store) = fixture.connect().await?;
     let scope = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
     active_session::install_active_session(pg, &store, &scope).await?;
-    let ctx = FinancialContext {
-        scope: scope.clone(),
-        session: Some(AdoptedSession {
-            scope: scope.clone(),
-            owner_session_ref: "owner-1".into(),
-            deployment_generation: 1,
-            attachment_generation: 1,
-            authority_epoch: 1,
-            expires_at: "2099-12-01T00:00:00Z".parse()?,
-            epoch: 1,
-            certificate: "certificate:1".into(),
-        }),
-    };
+    let ctx = context(&scope)?;
     let at: UtcTimestamp = "2026-12-01T00:00:00Z".parse()?;
     let rub = "RUB".parse()?;
     let digest = format!("sha256:{}", "a".repeat(64));

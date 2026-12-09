@@ -71,6 +71,8 @@ pub struct Invoice {
     pub issued_at: Option<UtcTimestamp>,
     /// Total gross amount.
     pub total: Money,
+    /// Current outstanding amount after financial credits.
+    pub open: Money,
     /// Included tax.
     pub tax: Money,
     /// Amount excluding tax.
@@ -111,4 +113,27 @@ pub struct DuePage {
     pub obligations: Vec<Obligation>,
     /// Position for a further page.
     pub next: Option<DueCursor>,
+}
+
+/// Financial correction history for an account's invoice, including prior line adjustments.
+pub struct ReadInvoiceCorrections {
+    /// Owning account.
+    pub account: String,
+    /// Invoice business reference.
+    pub invoice_ref: String,
+}
+
+/// Immutable economic source for later fact projection.
+#[derive(Debug)]
+pub struct CorrectionEntry {
+    /// Command receipt which committed this entry.
+    pub receipt_id: PrefixedUlid,
+    /// Receipt of the original issue, for post-issue corrections.
+    pub issue_receipt_id: Option<PrefixedUlid>,
+    /// Event or transition type.
+    pub kind: String,
+    /// Source instant supplied by the host.
+    pub occurred_at: UtcTimestamp,
+    /// Canonical source evidence, including original references and exact amounts.
+    pub evidence: JsonObject,
 }

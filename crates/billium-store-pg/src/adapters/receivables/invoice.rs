@@ -40,7 +40,7 @@ impl Mutation for CreateInvoice {
             .map(|l| l.obligation_ref.as_str())
             .collect();
         let locked: Vec<(String,String,String,String,i64)> = sqlx::query_as(
-            "SELECT obligation_ref,id,customer_ref,currency,amount_due_minor FROM billium_obligation
+            "SELECT obligation_ref,id,customer_ref,currency,amount_due_minor+adjusted_minor FROM billium_obligation
              WHERE billing_account_ref=$1 AND obligation_ref=ANY($2) ORDER BY id FOR UPDATE")
             .bind(&self.billing_account_ref).bind(&refs).fetch_all(tx.conn()).await.map_err(unavailable)?;
         if locked.len() != refs.len() {
@@ -128,7 +128,7 @@ impl Mutation for IssueInvoice {
         at: UtcTimestamp,
     ) -> Result<AppliedCommand, ProblemCode> {
         let locked: Vec<(i64,String,i64)> = sqlx::query_as(
-            "SELECT o.amount_due_minor,o.currency,l.tax_minor FROM billium_invoice i
+            "SELECT o.amount_due_minor+o.adjusted_minor,o.currency,l.tax_minor FROM billium_invoice i
              JOIN billium_invoice_line l ON l.invoice_id=i.id JOIN billium_obligation o ON o.id=l.obligation_id
              WHERE i.billing_account_ref=$1 AND i.invoice_ref=$2 ORDER BY o.id FOR UPDATE OF o")
             .bind(&self.billing_account_ref).bind(&self.invoice_ref).fetch_all(tx.conn()).await.map_err(unavailable)?;
@@ -147,6 +147,9 @@ impl Mutation for IssueInvoice {
             .map(|(minor, currency, tax)| Ok((money(minor, &currency)?, tax)))
             .collect::<Result<Vec<_>, ProblemCode>>()?;
         let totals = InvoiceTotals::from_lines(lines)?;
+        sqlx::query("UPDATE billium_invoice_line l SET amount_minor=o.amount_due_minor+o.adjusted_minor
+            FROM billium_obligation o WHERE l.invoice_id=$1 AND l.obligation_id=o.id AND l.amount_minor<>o.amount_due_minor+o.adjusted_minor")
+            .bind(&id).execute(tx.conn()).await.map_err(write_error)?;
         let revision: i32 = sqlx::query_scalar("UPDATE billium_invoice SET status='issued',revision=revision+1,
             total_minor=$2,tax_minor=$3,issued_at=$4::text::timestamptz WHERE id=$1 RETURNING revision")
             .bind(&id).bind(totals.total().minor).bind(totals.tax().minor).bind(at.to_string())
