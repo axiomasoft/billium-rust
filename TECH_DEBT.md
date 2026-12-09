@@ -89,3 +89,6 @@
 - [PASS-2] P4.2 PG19 — `crates/billium-store-pg/tests/document_numbering/render.rs:1`. Add restart and contention matrices around request, upload, attachment and relay. Exercise the full paired FORCE RLS matrix and signed HTTP authorization.
 - [PASS-2] P4.2 donor edges — `crates/billium-store-pg/src/adapters/documents/render.rs:1`. Reproduce stale revision attachment, orphan retention/pin and cleanup races, asset allow-list and diagnostics redaction, and grant expiry from DocumentRenderTest.
 - [PASS-2] P4.2 §6.4 — `plan/phases/phase-04-documents/P4.2-rendering.md:66`. Independent reviewer reruns §5 at the candidate SHA and records the result.
+
+- [PASS-2] P5.1a §6a.3 — `crates/billium-store-pg/tests/execution_admission.rs:1`. Race the last minor and credential/route rotation against an active intent. Verify frozen account, route and lease, crash/restart replay and tenant/seller RLS on PG 19.
+- [PASS-2] P5.1a §6a.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.

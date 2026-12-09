@@ -1,0 +1,15 @@
+[package]
+name = "billium-execution"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+billium-core = { path = "../billium-core" }
+billium-platform = { path = "../billium-platform" }
+billium-ports = { path = "../billium-ports" }
+serde.workspace = true

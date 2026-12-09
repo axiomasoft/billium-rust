@@ -108,6 +108,11 @@ pub async fn migrate_platform(
             "document rendering and delivery",
             include_str!("../../../../migrations/documents/0016_rendering.sql"),
         ),
+        (
+            19,
+            "execution admission",
+            include_str!("../../../../migrations/execution/0019_admission.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
