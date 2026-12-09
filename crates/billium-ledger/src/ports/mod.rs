@@ -1,3 +1,6 @@
+mod payment;
+pub use payment::{AppliedPayment, ReadAppliedPayment};
+
 use crate::DuePolicy;
 use billium_core::{Money, PrefixedUlid, UtcTimestamp};
 use billium_platform::JsonObject;

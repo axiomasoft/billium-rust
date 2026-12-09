@@ -1,3 +1,5 @@
+mod observations;
+pub use observations::*;
 mod corrections;
 pub use corrections::*;
 
@@ -35,14 +37,7 @@ pub struct RecordObligation {
     pub due_policy: Option<DuePolicy>,
 }
 
-fn digest(value: &str) -> bool {
-    value.strip_prefix("sha256:").is_some_and(|hex| {
-        hex.len() == 64
-            && hex
-                .bytes()
-                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
-    })
-}
+use crate::valid_digest as digest;
 
 impl RecordObligation {
     /// Validate source references, money and policy provenance before persistence.

@@ -79,8 +79,10 @@ version = "0.1.0"
 dependencies = [
  "billium-core",
  "billium-platform",
+ "percent-encoding",
  "serde",
  "serde_json",
+ "sha2 0.10.9",
 ]
 
 [[package]]

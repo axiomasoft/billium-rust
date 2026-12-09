@@ -13,3 +13,5 @@ billium-core = { path = "../billium-core" }
 billium-platform = { path = "../billium-platform" }
 serde.workspace = true
 serde_json.workspace = true
+percent-encoding = "2"
+sha2.workspace = true

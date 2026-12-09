@@ -34,9 +34,10 @@ pub enum InboxQuery {
 
 /// Production inbox with a handler bound to the same PostgreSQL transaction.
 pub struct PgInbox<H> {
-    store: PgStore,
+    pub(super) store: PgStore,
     handler: H,
     event_destinations: Vec<String>,
+    pub(super) proof_digest: Option<String>,
 }
 
 impl<H> PgInbox<H> {
@@ -46,6 +47,7 @@ impl<H> PgInbox<H> {
             store,
             handler,
             event_destinations: Vec::new(),
+            proof_digest: None,
         }
     }
 
@@ -112,7 +114,7 @@ impl<H: CustodyHandler<TenantTx>> CommandBus<InboxCommand> for PgInbox<H> {
                 .map_err(unavailable)?;
             let (row, advance, application_id) = match (command, observation) {
                 (InboxCommand::Receive { bytes, application_id, .. }, Some(input)) => {
-                    let (row, disposition) = receive(&mut tx, &id, partition_id, grant, &input, &bytes).await?;
+                    let (row, disposition) = receive(&mut tx, &id, partition_id, grant, &input, &bytes, self.proof_digest.as_deref()).await?;
                     if disposition != CustodyDisposition::Received || application_id.is_none()
                         || input.source_sequence != accounted + 1
                         || row.try_get::<&str, _>("status").map_err(unavailable)? != "parked_gap"
@@ -256,12 +258,13 @@ async fn receive(
     grant: &ObservationGrant,
     input: &Observation,
     bytes: &str,
+    proof_digest: Option<&str>,
 ) -> Result<(PgRow, CustodyDisposition), ProblemCode> {
     let inserted = sqlx::query(
         "INSERT INTO billium_inbox_message
          (id, partition_id, channel, source_authority, source_lineage, external_event_id,
-          source_sequence, operation_ref, operation_revision, content_digest, payload, status)
-         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11, CASE WHEN EXISTS (
+          source_sequence, operation_ref, operation_revision, content_digest, payload, proof_digest, status)
+         SELECT $1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12, CASE WHEN EXISTS (
              SELECT FROM billium_inbox_message WHERE partition_id = $2 AND source_sequence = $7
                AND (status <> 'quarantined' OR attempts > 0)
          ) THEN 'quarantined' ELSE 'parked_gap' END
@@ -269,7 +272,7 @@ async fn receive(
                       source_lineage, external_event_id) DO NOTHING RETURNING *",
     ).bind(id.as_str()).bind(partition).bind(&grant.channel).bind(&grant.source).bind(&grant.lineage)
         .bind(&input.event_id).bind(input.source_sequence).bind(&input.operation_ref).bind(input.operation_revision)
-        .bind(&input.content_digest).bind(bytes).fetch_optional(tx.conn()).await.map_err(unavailable)?;
+        .bind(&input.content_digest).bind(bytes).bind(proof_digest).fetch_optional(tx.conn()).await.map_err(unavailable)?;
     if let Some(row) = inserted {
         sqlx::query(
             "WITH RECURSIVE contiguous(seq) AS (

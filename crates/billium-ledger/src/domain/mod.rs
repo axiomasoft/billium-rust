@@ -1,3 +1,7 @@
+mod payment_revision;
+pub use payment_revision::{PaymentDecision, PaymentRevision};
+mod observation;
+pub use observation::PaymentObservation;
 mod corrections;
 pub use corrections::*;
 
@@ -81,6 +85,16 @@ impl InvoiceTotals {
     pub fn subtotal(self) -> Money {
         Money::new(self.total.minor - self.tax.minor, self.total.currency)
     }
+}
+
+/// Check the lowercase SHA-256 reference used on ledger evidence.
+pub fn valid_digest(value: &str) -> bool {
+    value.strip_prefix("sha256:").is_some_and(|hex| {
+        hex.len() == 64
+            && hex
+                .bytes()
+                .all(|c| c.is_ascii_digit() || (b'a'..=b'f').contains(&c))
+    })
 }
 
 #[cfg(test)]

@@ -8,5 +8,8 @@ mod ports;
 
 pub use adapters::prepare_command;
 pub use application::*;
-pub use domain::{DuePolicy, InvoiceLineInput, InvoiceTotals, adjusted_balance};
+pub use domain::{
+    DuePolicy, InvoiceLineInput, InvoiceTotals, PaymentDecision, PaymentObservation,
+    PaymentRevision, adjusted_balance, valid_digest,
+};
 pub use ports::*;

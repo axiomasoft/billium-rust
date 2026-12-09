@@ -58,6 +58,11 @@ pub async fn migrate_platform(
             "receivable corrections",
             include_str!("../../../../migrations/ledger/0008_receivable_corrections.sql"),
         ),
+        (
+            9,
+            "payment observations",
+            include_str!("../../../../migrations/ledger/0009_payment_observations.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
