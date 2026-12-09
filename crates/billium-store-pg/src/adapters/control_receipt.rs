@@ -1,7 +1,7 @@
 use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp, scan_json_strict};
 use billium_platform::{
-    CommandReceipt, FinancialCommand, FinancialTransaction, JsonObject, OutboxEvent, ReceiptResult,
-    valid_reference,
+    AppliedCommand, CommandReceipt, FinancialCommand, FinancialTransaction, JsonObject,
+    OutboxEvent, ReceiptResult, valid_reference,
 };
 use serde::Serialize;
 
@@ -61,5 +61,29 @@ pub(super) async fn record(
         id: command.id().clone(),
         replayed: false,
         result,
+    })
+}
+
+pub(super) fn applied(
+    cmd: &FinancialCommand,
+    class: &str,
+    body: JsonObject,
+    at: UtcTimestamp,
+    publish: bool,
+) -> Result<AppliedCommand, ProblemCode> {
+    let events = if publish {
+        vec![OutboxEvent {
+            id: with_prefix(cmd.id(), "evt")?,
+            topic: class.into(),
+            occurred_at: at,
+            payload: body.clone(),
+        }]
+    } else {
+        Vec::new()
+    };
+    Ok(AppliedCommand {
+        class: class.into(),
+        body,
+        events,
     })
 }

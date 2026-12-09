@@ -128,6 +128,11 @@ pub async fn migrate_platform(
             "callback custody and charge effects",
             include_str!("../../../../migrations/execution/0022_callback_custody.sql"),
         ),
+        (
+            23,
+            "collection consent and dispatch authority",
+            include_str!("../../../../migrations/collection/0022_consent_authority.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

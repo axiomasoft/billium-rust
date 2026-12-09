@@ -2,11 +2,13 @@ mod callback;
 mod provider;
 
 use super::{
-    control_receipt::{prepare, with_prefix},
+    collection::{self, egress},
+    control_receipt::{applied, prepare, with_prefix},
     query::problem,
     receipt::unavailable,
 };
 use crate::{FinancialContext, PgFinancialRunner, PgStore, TenantTx};
+use billium_collection::{CollectionConsentGuard, SOURCE_CONTEXT};
 use billium_core::{Money, ProblemCode, UtcTimestamp};
 use billium_execution::{
     ExecutionCommand, MerchantRevision, PaymentIntent, RegisterMerchant, Reservation,
@@ -14,16 +16,16 @@ use billium_execution::{
 };
 use billium_platform::{
     AppliedCommand, BusinessRefusal, CommandReceipt, FinancialCommand, FinancialOperation,
-    JsonObject, OutboxEvent, valid_reference,
+    JsonObject, valid_reference,
 };
 use billium_ports::{CommandBus, PortFuture, SemanticQuery};
 use std::sync::Arc;
 
 /// Authenticated owner namespace and permissions established by the host.
 pub struct ExecutionContext {
-    financial: FinancialContext,
-    namespace: String,
-    manage: bool,
+    pub(super) financial: FinancialContext,
+    pub(super) namespace: String,
+    pub(super) manage: bool,
 }
 
 impl ExecutionContext {
@@ -55,6 +57,7 @@ pub struct ReadReservation {
 /// Installed execution registry, reservation bus and scoped historical reader.
 pub struct PgExecution {
     store: PgStore,
+    collection_guard: Option<Arc<dyn CollectionConsentGuard<FinancialContext>>>,
     driver: Option<Arc<dyn billium_execution::PaymentDriver<FinancialContext>>>,
     writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>,
     verifier: Option<Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>>,
@@ -66,6 +69,7 @@ impl PgExecution {
         Self {
             store,
             writer,
+            collection_guard: None,
             driver: None,
             verifier: None,
         }
@@ -76,6 +80,15 @@ impl PgExecution {
         verifier: Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>,
     ) -> Self {
         self.verifier = Some(verifier);
+        self
+    }
+
+    /// Install live host consent verification for collection-origin egress.
+    pub fn with_collection_guard(
+        mut self,
+        guard: Arc<dyn CollectionConsentGuard<FinancialContext>>,
+    ) -> Self {
+        self.collection_guard = Some(guard);
         self
     }
 
@@ -137,30 +150,6 @@ impl SemanticQuery<ReadReservation> for PgExecution {
 }
 
 struct Registry<'a>(&'a ExecutionContext, UtcTimestamp);
-
-fn applied(
-    cmd: &FinancialCommand,
-    class: &str,
-    body: JsonObject,
-    at: UtcTimestamp,
-    publish: bool,
-) -> Result<AppliedCommand, ProblemCode> {
-    let events = if publish {
-        vec![OutboxEvent {
-            id: with_prefix(cmd.id(), "evt")?,
-            topic: class.into(),
-            occurred_at: at,
-            payload: body.clone(),
-        }]
-    } else {
-        Vec::new()
-    };
-    Ok(AppliedCommand {
-        class: class.into(),
-        body,
-        events,
-    })
-}
 
 impl FinancialOperation<TenantTx> for Registry<'_> {
     const KIND: &'static str = "execution.merchant.register.v1";
@@ -348,6 +337,15 @@ impl FinancialOperation<TenantTx> for Reserve<'_> {
             .bind(body.canonical()?).execute(tx.conn()).await.map_err(unavailable)?.rows_affected();
         if rows != 1 {
             return Err(ProblemCode::IdempotencyConflict.into());
+        }
+        if reservation.intent.source_context == SOURCE_CONTEXT {
+            super::financial_runner::admit_modules(
+                tx,
+                collection::MODULES,
+                billium_platform::OperationClass::NewIntent,
+            )
+            .await?;
+            egress::record_route(tx, self.ctx, cmd, &reservation).await?;
         }
         sqlx::query(
             "UPDATE billium_execution_capacity SET held_minor=held_minor+$1 WHERE namespace=$2",

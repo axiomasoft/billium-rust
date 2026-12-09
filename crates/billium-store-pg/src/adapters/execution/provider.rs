@@ -1,5 +1,9 @@
 use super::{ExecutionContext, PgExecution, applied, prepare, problem, unavailable, with_prefix};
-use crate::{PgFinancialRunner, TenantTx};
+use crate::{
+    PgFinancialRunner, TenantTx,
+    adapters::collection::{self, egress},
+};
+use billium_collection::SOURCE_CONTEXT;
 use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
 use billium_execution::{
     DispatchPayment, PaymentAction, PaymentAttempt, ProviderCapacity, ProviderOperation,
@@ -145,9 +149,21 @@ impl FinancialOperation<TenantTx> for Start<'_> {
             reservation: root.clone(),
             operation: op,
         };
+        let publish_permit = if created && root.intent.source_context == SOURCE_CONTEXT {
+            crate::adapters::financial_runner::admit_modules(tx, collection::MODULES, Self::CLASS)
+                .await?;
+            egress::record_permit(tx, self.ctx, cmd, &attempt).await?
+        } else {
+            false
+        };
+        let class = if publish_permit {
+            "collection.dispatch.permitted.v1"
+        } else {
+            "execution.provider.started.v1"
+        };
         Ok(applied(
             cmd,
-            "execution.provider.started.v1",
+            class,
             JsonObject::encode(&attempt)?,
             self.at,
             created,
@@ -287,6 +303,7 @@ impl CommandBus<DispatchPayment> for PgExecution {
                     .map_err(|p| p.code()),
                 _ => Err(ProblemCode::RecoveryRequired),
             };
+            let expires_at = lease.as_ref().map(|lease| lease.expires_at).ok();
             let candidate = with_prefix(cmd.id(), "att")?;
             let start = Start {
                 ctx,
@@ -303,6 +320,14 @@ impl CommandBus<DispatchPayment> for PgExecution {
             let attempt: PaymentAttempt = body.decode()?;
             let fresh = !receipt.replayed && attempt.attempt_ref == candidate;
             let outcome = if fresh {
+                egress::verify_egress(
+                    &self.store,
+                    self.collection_guard.as_deref(),
+                    ctx,
+                    &attempt,
+                    expires_at,
+                )
+                .await?;
                 self.driver
                     .as_ref()
                     .ok_or(ProblemCode::RecoveryRequired)?

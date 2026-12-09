@@ -1,3 +1,5 @@
+mod collection;
+pub use collection::PgCollection;
 mod execution;
 pub use execution::{ExecutionContext, PgExecution, ReadReservation};
 mod documents;
