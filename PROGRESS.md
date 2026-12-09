@@ -30,7 +30,7 @@
 | P3.4b | [P3.4 Связанные коррекции и оплата слотов](plan/phases/phase-03-commercial/P3.4-commercial-corrections.md) | GA | [PENDING] | — | — |
 | P4.1 | [P4.1 Финализация, номер и исправление документа](plan/phases/phase-04-documents/P4.1-numbering.md) | GA | [DONE] | [PASS-1: CORE] | `7185fc15fcd9` |
 | P4.2 | [P4.2 Рендер, хранение и доставка](plan/phases/phase-04-documents/P4.2-rendering.md) | GA | [DONE] | [PASS-1: CORE] | `5e3f1123befd` |
-| P5.1a | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [PENDING] | — | — |
+| P5.1a | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [DONE] | [PASS-1: CORE] | `6ece02cad22c` |
 | P5.1b | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [PENDING] | — | — |
 | P5.2a | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [PENDING] | — | — |
 | P5.2b | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [PENDING] | — | — |
