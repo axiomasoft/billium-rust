@@ -1,4 +1,5 @@
 //! Transactional producer for the seller's enabled accounting export.
+mod balance;
 mod cursors;
 mod ledger;
 mod payments;
@@ -135,7 +136,9 @@ impl AccountingExport {
             .bind(source.kind).bind(&source.aggregate).bind(fact.source_fact_ref()).bind(&source.original)
             .bind(fact.digest()).bind(fact.economic_content_sha256()).bind(fact.canonical_bytes())
             .execute(tx.conn()).await.map_err(unavailable)?.rows_affected() == 1;
-        if !inserted {
+        if inserted {
+            balance::record(tx, cursor, fact.fact_type(), source.money).await?;
+        } else {
             let economic: String = sqlx::query_scalar(
                 "SELECT economic_sha256 FROM billium_accounting_fact WHERE source_fact_ref=$1",
             )

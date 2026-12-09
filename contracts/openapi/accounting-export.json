@@ -295,6 +295,124 @@
           }
         }
       }
+    },
+    "/api/v1/aifina/reconciliation/account-62": {
+      "get": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "atCursorSeq",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "description": "Decimal BIGINT up to 9223372036854775807."
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed seller balance at the requested committed watermark. Cursor zero returns the opening zero balance.",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../reference/billium/specs/versions/0.3.0/schema/reconciliation/account_balance.v1.json"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/accounting/reconciliation/subledger-balance": {
+      "get": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "atCursorSeq",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "description": "Decimal BIGINT up to 9223372036854775807."
+            }
+          },
+          {
+            "name": "currency",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^[A-Z]{3}$"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Signed seller balance at the requested committed watermark. Cursor zero returns the opening zero balance.",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "../reference/billium/specs/versions/0.3.0/schema/reconciliation/account_balance.v1.json"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        }
+      }
     }
   },
   "webhooks": {

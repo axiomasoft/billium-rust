@@ -123,3 +123,5 @@
 
 - [PASS-2] P6.2 · crates/billium-store-pg/src/adapters/accounting/cursors.rs:1 · §6.3. Exercise reversed writer commit order, interrupted ack response and restart, cross-seller isolation, and repeated archive ingestion against the consumer.
 - [PASS-2] P6.2 · plan/phases/phase-06-finbridge/P6.2-cursor-export.md:1 · §6.4. Independent reviewer reproduces the full scoped gate on the candidate SHA and records the result.
+- [PASS-2] P6.3 · crates/billium-store-pg/src/adapters/accounting/balance.rs:1 · §6.3. Compare checkpoints with an independent journal replay across restart, concurrent commits, two sellers and currencies. Verify alias parity and absent watermarks. Exercise P9.1 raw retention, quarantine and consumer deltas.
+- [PASS-2] P6.3 · plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md:1 · §6.4. Independent reviewer reproduces the scoped gate on the candidate SHA and records the result.

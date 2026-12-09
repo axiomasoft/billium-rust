@@ -6,8 +6,10 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use billium_api::{AccountingSubscriber, accounting_router};
+use billium_core::PrefixedUlid;
 use billium_core::scan_json_strict;
 use billium_finbridge::FactProjector;
+use billium_platform::{FinancialTransaction, JsonObject, OutboxEvent};
 use billium_store_pg::{PgStore, TenantScope};
 use billium_testkit::TestPg19;
 use billium_wire::{Ed25519Signer, Ed25519Verifier, WIRE_SIGNATURE_HEADER, sign_json, verify_json};
@@ -93,12 +95,16 @@ async fn missed_wakeup_pull_ack_and_archive() -> Result<(), Box<dyn Error>> {
         "seller_axioma_ooo",
         "test",
     )?;
+    let store = store.with_accounting_export(
+        scope.clone(),
+        JsonObject::encode(&json!({"taxabilityClass":"STANDARD_TAXABLE","priceIncludesVat":true}))?,
+    )?;
     let expected = seed(&store, &scope).await?;
     let (client, ingress) = keypair(1);
     let (signer, verify) = keypair(2);
     let service = Arc::new(AccountingSubscriber::new(
-        store,
-        scope,
+        store.clone(),
+        scope.clone(),
         "books".into(),
         ingress,
         signer,
@@ -177,6 +183,66 @@ async fn missed_wakeup_pull_ack_and_archive() -> Result<(), Box<dyn Error>> {
             .status(),
         401
     );
+    let balance = |cursor| {
+        format!("{root}/reconciliation/subledger-balance?atCursorSeq={cursor}&currency=RUB")
+    };
+    let snapshot = |cursor| {
+        let path = balance(cursor);
+        let signed_context = request(&path);
+        let (app, client, verify) = (&app, &client, &verify);
+        async move {
+            let response = call(app, &path, &signed_context, client, false).await?;
+            assert_eq!(response.status(), 200);
+            let signature = response.headers()[WIRE_SIGNATURE_HEADER]
+                .to_str()?
+                .to_owned();
+            let bytes = to_bytes(response.into_body(), 65536).await?;
+            Ok::<Value, Box<dyn Error>>(verify_json(verify, &signature, &bytes)?.1.decode()?)
+        }
+    };
+    let expected_balance = |cursor: &str, ar: &str, cash: &str, digest: &str| {
+        json!({
+            "schema":"billium.reconciliation.subledger_balance.v1","atCursorSeq":cursor,"currency":"RUB",
+            "openReceivablesMinor":ar,"unappliedCashMinor":cash,"openExposuresMinor":"0","digest":digest
+        })
+    };
+    let zero = expected_balance(
+        "0",
+        "0",
+        "0",
+        "sha256:cacac1004bb0f31466790b8c75fbd8add1fa2aa0aede9bd681178952e7365408",
+    );
+    let invoice = expected_balance(
+        "10450",
+        "14640000",
+        "0",
+        "sha256:a683a5354a75397ab81ddda5e2ab13ed5f0589cc14104dd5ba5ab2c4c5b45fd8",
+    );
+    assert_eq!(snapshot(0).await?, zero);
+    assert_eq!(snapshot(10450).await?, invoice);
+    let receipt = PrefixedUlid::from_parts("cmd", 0, 0, 2)?;
+    let mut tx = store.begin_write(&scope).await?;
+    sqlx::query("INSERT INTO billium_idempotency_receipt (id,command_kind,command_key,digest) VALUES ($1,'payment.captured','paid',$2)")
+        .bind(receipt.as_str()).bind(format!("sha256:{}", "a".repeat(64))).execute(tx.conn()).await?;
+    tx.append_event(&receipt, &OutboxEvent {
+        id: PrefixedUlid::from_parts("evt",0,0,2)?,
+        topic: "payment.captured.v1".into(),
+        occurred_at: "2026-12-01T00:00:00Z".parse()?,
+        payload: JsonObject::encode(&json!({"providerAccountRef":"merchant","providerEffectRef":"capture","buyerPartyRef":"buyer",
+            "money":{"currency":"RUB","amount":"100000.00"}}))?,
+    }).await?;
+    tx.commit().await?;
+    assert_eq!(
+        snapshot(10451).await?,
+        expected_balance(
+            "10451",
+            "14640000",
+            "10000000",
+            "sha256:8bf94ed8ee6ecc43b8350d08d401adb57071b13f188abb564abcdb0610df537c"
+        )
+    );
+    assert_eq!(snapshot(10450).await?, invoice);
+    assert_eq!(snapshot(0).await?, zero);
     assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }

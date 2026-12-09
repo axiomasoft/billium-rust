@@ -158,6 +158,11 @@ pub async fn migrate_platform(
             "accounting subscriber acknowledgments",
             include_str!("../../../../migrations/finbridge/0028_accounting_ack.sql"),
         ),
+        (
+            29,
+            "historical subledger balances",
+            include_str!("../../../../migrations/finbridge/0029_balance_checkpoints.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

@@ -9,7 +9,7 @@ use axum::{
 };
 use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
 use billium_core::{DecimalId, ProblemCode, ProblemDetails, scan_json_strict};
-use billium_finbridge::{AckFacts, FactPage, FactWatermark, ReadFacts};
+use billium_finbridge::{AckFacts, FactPage, FactWatermark, ReadBalance, ReadFacts};
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_store_pg::{PgStore, TenantScope};
 use billium_wire::{Ed25519Signer, Ed25519Verifier, WIRE_SIGNATURE_HEADER, sign_json, verify_json};
@@ -97,6 +97,11 @@ impl AccountingSubscriber {
 pub fn accounting_router(service: Arc<AccountingSubscriber>) -> Router {
     Router::new()
         .route("/api/v1/aifina/facts", get(read))
+        .route("/api/v1/aifina/reconciliation/account-62", get(read))
+        .route(
+            "/billium/v1/sellers/{sellerRef}/accounting/reconciliation/subledger-balance",
+            get(read),
+        )
         .route("/api/v1/aifina/cursors/ack", post(ack))
         .route(
             "/billium/v1/sellers/{sellerRef}/accounting/facts",
@@ -155,6 +160,12 @@ async fn read_page(
     )
     .map_err(|_| ProblemCode::AuthUnauthenticated)?;
     check_seller(service, seller)?;
+    if uri.path().ends_with("/subledger-balance") || uri.path().ends_with("/account-62") {
+        let Query(query) =
+            Query::<ReadBalance>::try_from_uri(uri).map_err(|_| ProblemCode::ValidationInvalid)?;
+        let snapshot = service.store.execute(&service.scope, query).await?;
+        return Ok(sign_outcome(&service.signer, Ok((200, json!(snapshot)))));
+    }
     let Query(query) =
         Query::<ReadFacts>::try_from_uri(uri).map_err(|_| ProblemCode::ValidationInvalid)?;
     let page = service.store.execute(&service.scope, query).await?;
