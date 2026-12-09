@@ -139,10 +139,6 @@ impl CommandBus<PaymentObservationCommand> for PgPaymentObservations {
 }
 
 impl PgPaymentObservations {
-    #[expect(
-        clippy::result_large_err,
-        reason = "Propagate the original CommandBus or SemanticQuery problem details to ingress"
-    )]
     async fn drain(
         &self,
         inbox: &PgInbox<PaymentProjection<'_>>,

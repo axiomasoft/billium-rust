@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! | Pinned donor | Scenario |
 //! |---|---|
 //! | Billium a3910f4 CallbackCustodyTest / ObservationPartitionCounterTest | root-a, RUB 1.00, one stable fact and first partition emission after queue redelivery |

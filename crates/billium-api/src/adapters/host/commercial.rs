@@ -29,9 +29,9 @@ enum Command {
     PublishPrice(PriceVersion),
     BookRating(BookRatingInput),
     ApplyScheduleRevision(ApplyScheduleRevision),
-    EnsureOccurrence(EnsureOccurrence),
+    EnsureOccurrence(Box<EnsureOccurrence>),
     CorrectOccurrenceUsage(CorrectOccurrenceUsage),
-    BookSponsoredSlot(BookSponsoredSlot),
+    BookSponsoredSlot(Box<BookSponsoredSlot>),
 }
 
 #[derive(Deserialize)]
@@ -127,9 +127,9 @@ async fn command(host: &LedgerHost, body: Value) -> Outcome {
                 .await?
         }
         Command::ApplyScheduleRevision(input) => schedule!(input),
-        Command::EnsureOccurrence(input) => schedule!(input),
+        Command::EnsureOccurrence(input) => schedule!(*input),
         Command::CorrectOccurrenceUsage(input) => schedule!(input),
-        Command::BookSponsoredSlot(input) => schedule!(input),
+        Command::BookSponsoredSlot(input) => schedule!(*input),
     };
     receipt(host, result)
 }

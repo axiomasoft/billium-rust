@@ -123,8 +123,7 @@ fn opaque_card_reference(value: &str) -> bool {
             segment.ends_with([':', '='])
                 && segment[..segment.len() - 1]
                     .split(|c: char| !c.is_ascii_alphanumeric() && c != '_')
-                    .filter(|s| !s.is_empty())
-                    .next_back()
+                    .rfind(|s| !s.is_empty())
                     .is_some_and(|word| matches!(word, "pan" | "cvv" | "cvv2" | "cvc" | "cvc2"))
         })
 }

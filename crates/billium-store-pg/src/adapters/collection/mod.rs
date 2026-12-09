@@ -108,7 +108,11 @@ impl CommandBus<ExecutionCommand<CollectionAction>> for PgCollection {
                         &self.store,
                         ctx,
                         key,
-                        ExecutionCommand { id, at, input },
+                        ExecutionCommand {
+                            id,
+                            at,
+                            input: *input,
+                        },
                         no_host,
                     )
                     .await

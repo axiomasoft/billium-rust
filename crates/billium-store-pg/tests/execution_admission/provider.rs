@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! | Pinned Billium source | Expected behavior |
 //! |---|---|
 //! | a3910f4 CaptureVoidCapacityTest, RefundCapacityTest | Capture 50 of 100 RUB minor units, refund only confirmed capture. |

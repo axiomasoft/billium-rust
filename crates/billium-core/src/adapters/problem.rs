@@ -14,9 +14,11 @@ pub struct ProblemViolation {
 }
 
 /// Billium RFC 9457 response for `application/problem+json`.
+pub type ProblemDetails = Box<ProblemBody>;
+
 /// The default body matches the pinned PHP server's ProblemResponse::from.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
-pub struct ProblemDetails {
+pub struct ProblemBody {
     code: ProblemCode,
     #[serde(flatten)]
     policy: ProblemPolicy,
@@ -41,7 +43,7 @@ pub struct ProblemDetails {
 
 impl From<ProblemCode> for ProblemDetails {
     fn from(code: ProblemCode) -> Self {
-        Self {
+        Box::new(ProblemBody {
             code,
             policy: code.policy(),
             title: code.to_string(),
@@ -50,11 +52,11 @@ impl From<ProblemCode> for ProblemDetails {
             instance: None,
             hint: None,
             violations: Vec::new(),
-        }
+        })
     }
 }
 
-impl ProblemDetails {
+impl ProblemBody {
     /// Registered code governing the transport status and retry policy.
     pub const fn code(&self) -> ProblemCode {
         self.code

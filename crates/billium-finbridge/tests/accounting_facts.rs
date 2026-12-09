@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Cross-runtime golden envelopes through the production projector and signer.
 use std::collections::{BTreeSet, HashMap};
 

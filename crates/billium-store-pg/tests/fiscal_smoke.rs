@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! PHP a3910f4 FiscalLifecycleTest and CaptureVoidCapacityTest parity through the PG command bus.
 use billium_core::{Money, PrefixedUlid};
 use billium_execution::{

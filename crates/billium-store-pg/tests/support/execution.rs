@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 use super::{active_session, fixture, support};
 use billium_core::{DecimalId, Money, ProblemCode};
 use billium_execution::{

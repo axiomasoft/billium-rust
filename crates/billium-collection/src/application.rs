@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 /// Host-authenticated collection command, carried by the execution command envelope.
 pub enum CollectionAction {
     /// Install or supersede an immutable binding.
-    Bind(ConsentBinding),
+    Bind(Box<ConsentBinding>),
     /// Close the consent against all future charges.
     Revoke(RevokeConsent),
     /// Size a collection debit against the current debt and consent.

@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! | Pinned donor | Scenario |
 //! |---|---|
 //! | Billium a3910f4 UnknownResultTest::test_certified_absence_requires_independent_retirement_and_the_entire_persisted_request_window | short-window stays unknown, complete closes only the original attempt, one provider call and zero cash facts |

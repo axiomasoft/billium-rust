@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! | Pinned Billium source | Expected result |
 //! |---|---|
 //! | a3910f4 CollectionConsentTest / ConsentGuardRaceScenario / DispatchAuthority::verifyEgress | Revocation blocks renewal and a persisted permit is checked before sending. Original-owner refunds retain their merchant. |
@@ -247,7 +249,7 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
                 &format!("binding-{n}"),
                 command(
                     n + 1,
-                    CollectionAction::Bind(ConsentBinding {
+                    CollectionAction::Bind(Box::new(ConsentBinding {
                         key: key.clone(),
                         customer_ref: debt.customer_ref,
                         payment_method_ref: "saved-method-a".into(),
@@ -266,7 +268,7 @@ async fn revoked_consent_stops_new_debits_and_committed_permit_at_egress()
                         per_period_cap: None,
                         valid_from: "2000-01-01T00:00:00Z".parse()?,
                         valid_until: None,
-                    }),
+                    })),
                 ),
             )
             .await

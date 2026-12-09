@@ -9,7 +9,7 @@ pub use host::{HostOperations, HostSpi, module_lifecycle_routes};
 mod reallocations;
 mod surface;
 pub use surface::{
-    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse,
+    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse, router,
     router_with_host_operations, router_with_host_spi, router_with_legacy,
     router_with_remote_operations,
 };
@@ -33,12 +33,6 @@ use serde_json::{Value, json};
 use std::{collections::BTreeMap, sync::Arc};
 use surface::Endpoint;
 use surface::Published;
-
-/// Mount the complete ledger-only profile with a single principal's verified host grant.
-pub fn router(host: LedgerHost) -> Router {
-    router_with_legacy(host, HttpProfile::LedgerOnly, LegacyBindings::default())
-        .expect("ledger-only built-in routes")
-}
 
 /// Mount signed document commands and readRender for an embedded document host.
 pub fn router_with_documents(host: LedgerHost, documents: PgDocumentRendering) -> Router {

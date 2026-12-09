@@ -74,6 +74,10 @@ struct Schema {
     schema: Value,
 }
 
+#[expect(
+    clippy::expect_used,
+    reason = "The embedded route catalog is validated by php_route_matrix"
+)]
 fn catalog() -> &'static Catalog {
     static CATALOG: OnceLock<Catalog> = OnceLock::new();
     CATALOG.get_or_init(|| serde_json::from_str(LEGACY_OPENAPI).expect("packaged legacy OpenAPI"))
@@ -308,6 +312,17 @@ fn available(profile: HttpProfile, route: &Route, bound: impl Fn(&str) -> bool) 
         return false;
     }
     builtin(name) || bound(name)
+}
+
+/// Mount the complete ledger-only profile with a single principal's verified host grant.
+pub fn router(host: LedgerHost) -> Router {
+    assemble(
+        host,
+        HttpProfile::LedgerOnly,
+        LegacyBindings::default(),
+        super::HostOperations::default(),
+        super::HostSpi::default(),
+    )
 }
 
 /// Assemble a signed legacy HTTP profile from the operations enabled by the host.

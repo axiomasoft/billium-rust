@@ -1,3 +1,5 @@
+#![cfg(test)]
+
 //! Billium a3910f4 replacement-account and disabled-renderer scenarios via signed HTTP.
 use std::{
     collections::HashMap,
