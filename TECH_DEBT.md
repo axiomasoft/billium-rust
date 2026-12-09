@@ -32,6 +32,9 @@
 - [PASS-2] P1.3a §6a.3 — `crates/billium-store-pg/src/adapters/relay.rs:197`, `crates/billium-store-pg/src/adapters/inbox.rs:104`. На PG 19 проверить EXPLAIN под FORCE RLS с реалистичной очередью, конкурентный SKIP LOCKED, восстановление после падения relay до и после подтверждения, повторную доставку после рестарта PG и изоляцию чужого tenant/seller и владельца. Сверить смену lineage, коллизии партиций и порядок повторов зависимостей со сценариями PHP.
 - [PASS-2] P1.3a §6a.4 — `plan/phases/phase-01-platform/P1.3-outbox-feed.md:81`. Независимый ревьюер cp1 повторяет scoped gate с базой `e646ecb` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 
+- [PASS-2] P1.3b §6b.3 — `crates/billium-store-pg/src/adapters/feed/bootstrap.rs:28`, `crates/billium-store-pg/src/adapters/feed/read.rs:26`. На PG 19 воспроизвести истечение lease, подмену selectionDigest, пропуск чужого scope при чтении lease, недоступный SnapshotSource, гонку prune/bootstrap, поздний commit меньшего xid и рестарт читателя с сохранённым курсором. Проверить replay-only после prune, повтор bootstrap после перезапуска и сохранность полного хвоста. Приложить результаты по каждому сценарию.
+- [PASS-2] P1.3b §6b.4 — `plan/phases/phase-01-platform/P1.3-outbox-feed.md:91`. Независимый ревьюер cp1 повторяет scoped gate с базой `8c643c9` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.

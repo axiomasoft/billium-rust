@@ -1,3 +1,6 @@
+mod feed;
+
+pub use feed::PgFeed;
 mod financial_runner;
 mod inbox;
 mod migration;

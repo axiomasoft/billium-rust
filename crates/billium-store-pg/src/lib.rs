@@ -7,7 +7,7 @@ mod domain;
 mod ports;
 
 pub use adapters::{
-    BackfillReceiptLookup, BillingSchema, InboxQuery, ObservationContext, OutboxWatermark,
+    BackfillReceiptLookup, BillingSchema, InboxQuery, ObservationContext, OutboxWatermark, PgFeed,
     PgFinancialRunner, PgInbox, PgRelay, PgStore, PruneEvents, ReadOutboxWatermark, RelayReport,
     StoreError, TenantTx, migrate_platform,
 };

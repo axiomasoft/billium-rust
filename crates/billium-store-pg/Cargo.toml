@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+serde.workspace = true
 billium-core = { path = "../billium-core" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
@@ -22,5 +23,7 @@ sqlx-postgres = { version = "0.9.1", default-features = false, features = ["migr
 thiserror.workspace = true
 
 [dev-dependencies]
+billium-wire = { path = "../billium-wire" }
+ed25519-dalek.workspace = true
 billium-testkit = { path = "../billium-testkit" }
 tokio = { workspace = true, features = ["rt", "macros"] }

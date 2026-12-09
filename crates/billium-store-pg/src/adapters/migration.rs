@@ -38,6 +38,11 @@ pub async fn migrate_platform(
             "delivery and custody",
             include_str!("../../../../migrations/platform/0004_delivery_and_custody.sql"),
         ),
+        (
+            5,
+            "feed subscriptions",
+            include_str!("../../../../migrations/platform/0005_feed_subscriptions.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

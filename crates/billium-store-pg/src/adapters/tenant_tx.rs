@@ -25,6 +25,17 @@ impl PgStore {
         self.begin_observation(scope, "", true).await
     }
 
+    pub(super) async fn begin_feed_snapshot(
+        &self,
+        scope: &TenantScope,
+    ) -> Result<TenantTx, StoreError> {
+        let tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
+            .await?;
+        self.bind_scope(tx, scope, "").await
+    }
+
     pub(super) async fn begin_observation(
         &self,
         scope: &TenantScope,

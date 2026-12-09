@@ -1,5 +1,8 @@
+mod feed;
+
 use crate::{AppliedCommand, BusinessRefusal, FinancialCommand, valid_reference};
 use billium_core::ProblemCode;
+pub use feed::*;
 use std::future::Future;
 
 /// Installed handler for one command kind. All writes use the borrowed root transaction.

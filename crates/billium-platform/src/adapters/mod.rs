@@ -1,4 +1,7 @@
 mod delivery_wire;
+mod feed_wire;
+
+pub use feed_wire::{feed_selection_digest, issue_feed_cursor, verify_feed_cursor};
 
 use crate::JsonObject;
 use billium_core::{ProblemCode, scan_json_strict};

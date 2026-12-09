@@ -57,8 +57,11 @@
 | Срез / источник | Исполняемое соответствие |
 |---|---|
 | P1.3a · PHP `a3910f4`, миграция platform 100002, `OutboxRelay`, `CommandPersistence`, `CustodyProcessorTest` | `PgInbox` возвращает исходную квитанцию при повторе, хранит исходные JCS-байты и отдельный экземпляр каждого конфликтующего digest. `PgRelay` арендует обе полосы с проверкой токена и поколения. Scoped PG 19 smoke `relay_and_inbox_preserve_custody_after_lost_ack` подтверждает один commit эффекта, сохранность байтов, обе доставки и продвижение seller watermark при сохранении команды. Измерение начинается после запуска PG 19. |
+| P1.3b · PHP `a3910f4`, `EventFeedReader`, `FeedPruneBootstrapTest::test_pruned_old_cursor_requires_bootstrap_and_retains_the_complete_tail`, `FilteredFeedCompatibilityTest::test_unselected_empty_pages_advance_over_every_scanned_physical_row` | `PgFeed` закрепляет digest выборки, читает снимок и верхнюю границу в одном TenantTx REPEATABLE READ и удерживает хвост до bootstrap_ack. Smoke `scoped_bootstrap_hands_off_to_the_complete_filtered_tail` подтверждает повтор open/bootstrap, изоляцию продавца, сохранение хвоста при prune и продвижение через две пустые страницы. |
 
-PHP собирает публичный envelope из реестра контрактов. На базе P1.2 Rust хранит уже определённые `OutboxEvent` и JCS payload. `EventPublisher` получает эти байты и метаданные для подписи на границе хоста. Watermark Rust ограничен tenant, installation, seller и environment в `TenantTx`. Feed open/bootstrap/ack/read и его пины относятся к P1.3b.
+У Rust в этом срезе используется нативный курсор Ed25519(JCS) и неизменённый байтовый payload существующего `OutboxEvent`. Перенос старых HMAC-курсоров и полных PHP envelope относится к совместимости внешнего API. На текущей полосе outbox закреплены `events-2026-10-v1` и `billium.event.v1`. Прикладной хост подключает модульные читатели через `FeedSnapshotSource`. Подтверждение относится к bootstrap lease. Долговременные пины обязательных подписок, acknowledgeCursor и closeFeed относятся к отдельному жизненному циклу подписки.
+
+PHP собирает публичный envelope из реестра контрактов. На базе P1.2 Rust хранит уже определённые `OutboxEvent` и JCS payload. `EventPublisher` получает эти байты и метаданные для подписи на границе хоста. Watermark Rust ограничен tenant, installation, seller и environment в `TenantTx`.
 
 ## Порты и расширения
 

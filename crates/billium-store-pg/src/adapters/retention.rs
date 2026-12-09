@@ -1,10 +1,10 @@
 use billium_core::{ProblemCode, UtcTimestamp};
-use billium_platform::valid_reference;
+use billium_platform::{FeedPosition, valid_reference};
 use billium_ports::{CommandBus, PortFuture, SemanticQuery};
 use sqlx::Row;
 
 use super::{query::problem, receipt::unavailable};
-use crate::{PgStore, TenantScope};
+use crate::{PgStore, TenantScope, TenantTx};
 
 /// Read the retained floor and exclusive safe horizon for this seller.
 pub struct ReadOutboxWatermark;
@@ -69,17 +69,7 @@ impl CommandBus<PruneEvents> for PgStore {
                 return Err(ProblemCode::ValidationInvalid.into());
             }
             let mut tx = self.begin_write(ctx).await.map_err(problem)?;
-            sqlx::query(
-                "INSERT INTO billium_outbox_watermark DEFAULT VALUES ON CONFLICT DO NOTHING",
-            )
-            .execute(tx.conn())
-            .await
-            .map_err(unavailable)?;
-            // Serialize prefix maintenance before taking the statement's visibility horizon.
-            sqlx::query("SELECT pruned_ordinal FROM billium_outbox_watermark FOR UPDATE")
-                .fetch_one(tx.conn())
-                .await
-                .map_err(unavailable)?;
+            lock_outbox_floor(&mut tx).await?;
             sqlx::query("SELECT set_config('billium.outbox_prune', 'on', true)")
                 .execute(tx.conn())
                 .await
@@ -89,7 +79,10 @@ impl CommandBus<PruneEvents> for PgStore {
                     SELECT e.id, e.tx_id, e.ordinal, e.occurred_at < least($1::text::timestamptz, statement_timestamp())
                        AND e.tx_id < pg_snapshot_xmin(pg_current_snapshot())
                        AND NOT EXISTS (SELECT FROM billium_outbox_delivery d
-                                       WHERE d.event_id = e.id AND d.status <> 'delivered') AS eligible
+                                       WHERE d.event_id = e.id AND d.status <> 'delivered')
+                       AND NOT EXISTS (SELECT FROM billium_feed_bootstrap_lease b
+                                       WHERE b.acknowledged_at IS NULL AND b.expires_at > statement_timestamp()
+                                       AND (b.base_tx_id, b.base_ordinal) < (e.tx_id, e.ordinal)) AS eligible
                     FROM billium_outbox_event e ORDER BY tx_id, ordinal LIMIT $2
                  ), prefix AS (
                     SELECT id, bool_and(eligible) OVER (ORDER BY tx_id, ordinal) AS safe FROM candidates
@@ -109,4 +102,38 @@ impl CommandBus<PruneEvents> for PgStore {
             Ok(count)
         })
     }
+}
+
+pub(super) fn position((xid, ordinal): (String, i64)) -> Result<FeedPosition, ProblemCode> {
+    Ok(FeedPosition {
+        tx_id: xid.parse().map_err(|_| ProblemCode::LookupUnavailable)?,
+        ordinal,
+    })
+}
+
+pub(super) async fn lock_outbox_floor(tx: &mut TenantTx) -> Result<FeedPosition, ProblemCode> {
+    sqlx::query("INSERT INTO billium_outbox_watermark DEFAULT VALUES ON CONFLICT DO NOTHING")
+        .execute(tx.conn())
+        .await
+        .map_err(unavailable)?;
+    // Serialize pruning and bootstrap. In REPEATABLE READ, a floor advanced since
+    // the snapshot causes a serialization failure instead of leaving an unpinned gap.
+    position(
+        sqlx::query_as(
+            "SELECT pruned_tx_id::text, pruned_ordinal FROM billium_outbox_watermark FOR UPDATE",
+        )
+        .fetch_one(tx.conn())
+        .await
+        .map_err(unavailable)?,
+    )
+}
+
+pub(super) async fn outbox_floor(tx: &mut TenantTx) -> Result<FeedPosition, ProblemCode> {
+    sqlx::query_as("SELECT pruned_tx_id::text, pruned_ordinal FROM billium_outbox_watermark")
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(unavailable)?
+        .map(position)
+        .transpose()
+        .map(Option::unwrap_or_default)
 }

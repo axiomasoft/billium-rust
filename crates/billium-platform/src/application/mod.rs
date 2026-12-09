@@ -1,8 +1,11 @@
+mod feed;
+
 use crate::{
     BusinessRefusal, FinancialCommand, FinancialOperation, FinancialTransaction, ReceiptResult,
     valid_reference,
 };
 use billium_core::{ProblemCode, ReceiptPolicy};
+pub use feed::plan_feed_sources;
 
 /// Run a newly admitted claim. The caller commits the returned result, or rolls
 /// back the entire root on error. Committing also releases the body savepoint.

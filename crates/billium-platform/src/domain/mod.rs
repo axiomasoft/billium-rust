@@ -1,3 +1,6 @@
+mod feed;
+
+pub use feed::*;
 mod custody;
 mod delivery;
 
