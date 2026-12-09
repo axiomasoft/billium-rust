@@ -24,7 +24,7 @@
 | P3.1a | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [DONE] | [PASS-1: CORE] | `fced39b57756` |
 | P3.1b | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [DONE] | [PASS-1: CORE] | `1ab15ad698a1` |
 | P3.2a | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [DONE] | [PASS-1: CORE] | `3e5fe45b9294` |
-| P3.2b | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [PENDING] | — | — |
+| P3.2b | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [DONE] | [PASS-1: CORE] | `e2f6e41d102e` |
 | P3.3 | [P3.3 Периоды, occurrence и выпуск долга](plan/phases/phase-03-commercial/P3.3-schedule.md) | GA | [PENDING] | — | — |
 | P3.4a | [P3.4 Связанные коррекции и оплата слотов](plan/phases/phase-03-commercial/P3.4-commercial-corrections.md) | GA | [PENDING] | — | — |
 | P3.4b | [P3.4 Связанные коррекции и оплата слотов](plan/phases/phase-03-commercial/P3.4-commercial-corrections.md) | GA | [PENDING] | — | — |
