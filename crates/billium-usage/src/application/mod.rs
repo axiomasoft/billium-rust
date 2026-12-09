@@ -186,7 +186,7 @@ fn validate(fact: &FactV2, evidence: &AdmissionEvidence) -> Result<(), ProblemCo
     Ok(())
 }
 
-fn valid_digest(value: &str) -> bool {
+pub(crate) fn valid_digest(value: &str) -> bool {
     value.strip_prefix("sha256:").is_some_and(|digits| {
         digits.len() == 64
             && digits
@@ -194,3 +194,9 @@ fn valid_digest(value: &str) -> bool {
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
     })
 }
+
+mod aggregation;
+mod reducers;
+
+pub use aggregation::aggregate_content;
+pub use reducers::MetricReducerRegistry;

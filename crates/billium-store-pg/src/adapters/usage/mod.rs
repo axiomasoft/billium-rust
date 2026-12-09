@@ -1,9 +1,10 @@
+mod aggregate;
 mod fact;
 mod source;
 
 use billium_core::{ProblemCode, ProblemDetails};
 use billium_platform::{CommandReceipt, FinancialCommand, OperationClass};
-use billium_usage::UsageAttribution;
+use billium_usage::{MetricReducerRegistry, UsageAttribution};
 
 use super::{
     financial_runner::admit_modules, module_lifecycle::module_barrier,
@@ -33,6 +34,7 @@ impl UsageContext {
 pub struct PgUsage<A> {
     store: PgStore,
     attribution: A,
+    reducers: MetricReducerRegistry,
     event_destinations: Vec<String>,
 }
 
@@ -42,8 +44,15 @@ impl<A: UsageAttribution<TenantScope>> PgUsage<A> {
         Self {
             store,
             attribution,
+            reducers: MetricReducerRegistry::default(),
             event_destinations: Vec::new(),
         }
+    }
+
+    /// Bind an extended registry, including implementations for historical versions.
+    pub fn with_reducers(mut self, reducers: MetricReducerRegistry) -> Self {
+        self.reducers = reducers;
+        self
     }
 
     /// Register destinations for the usage publications.

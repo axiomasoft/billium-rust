@@ -113,6 +113,8 @@ impl SourceFinalityContract {
 }
 
 /// A reproducible view of source evidence for one finality contract.
+#[derive(Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct CompletenessFrontier {
     /// Contract that selected the sources.
     pub contract: SourceFinalityContract,

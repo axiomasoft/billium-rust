@@ -73,6 +73,11 @@ pub async fn migrate_platform(
             "ledger settlements",
             include_str!("../../../../migrations/ledger/0010_settlements.sql"),
         ),
+        (
+            12,
+            "usage aggregates",
+            include_str!("../../../../migrations/usage/0011_usage_aggregates.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

@@ -1,15 +1,17 @@
 //! PG 19 smoke for the usage command and query entry points.
 mod support;
 
-use billium_core::{PrefixedUlid, ProblemCode};
+use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
+use billium_platform::ReceiptResult;
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_store_pg::{PgUsage, TenantScope, UsageContext};
 use billium_testkit::TestPg19;
 use billium_usage::{
-    AdmissionEvidence, AttributionSnapshot, CompletenessStatus, FactDocument, Interval, LatePolicy,
-    LegacyInputs, MetricModel, ReadCompleteness, ReadUsageFact, RecordUsageSource,
+    AdmissionEvidence, AggregateWindow, AggregationPolicy, AttributionSnapshot, CompletenessStatus,
+    FactDocument, FreezeAggregate, FreezeAggregateInput, Interval, LatePolicy, LegacyInputs,
+    MetricModel, ReadAggregate, ReadCompleteness, ReadUsageFact, RecordUsageSource, ReducerVersion,
     SourceCompleteness, SourceFact, SourceFinalityContract, SourceRecord, SubmitUsage,
-    UsageAttribution, UsageValue, digest,
+    UsageAttribution, UsageRounding, UsageValue, digest,
 };
 use serde::Deserialize;
 use std::{
@@ -211,13 +213,17 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
     );
     assert_eq!(evidence.lookups.load(Ordering::Relaxed), 2);
 
+    let window = Interval {
+        start: "2026-10-17T10:00:00Z".parse::<UtcTimestamp>()?,
+        end: "2026-10-17T11:00:00Z".parse::<UtcTimestamp>()?,
+    };
     let mut evidence = SourceCompleteness {
         source_ref: "tariffler".into(),
         evidence_seq: 1,
         status: CompletenessStatus::Complete,
-        range_start_micros: 0,
-        range_end_micros: 3_600_000_000,
-        watermark_micros: 3_900_000_000,
+        range_start_micros: window.start.inner().as_microsecond(),
+        range_end_micros: window.end.inner().as_microsecond(),
+        watermark_micros: window.end.inner().as_microsecond() + 300_000_000,
         repair_or_replay_ref: None,
         evidence_digest: String::new(),
     };
@@ -265,16 +271,107 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
     assert_eq!(frontier.evidence.len(), 1);
     assert_eq!(frontier.evidence[0].evidence_digest, recorded_digest);
 
+    let freeze = |number| -> Result<_, Box<dyn Error>> {
+        Ok(FreezeAggregate {
+            id: PrefixedUlid::from_parts("cmd", 0, 0, number)?,
+            received_at: NOW.parse()?,
+            input: FreezeAggregateInput {
+                window: AggregateWindow {
+                    metric_ref: "api_calls".into(),
+                    metric_version: "api_calls/1".into(),
+                    group: [("region".into(), "eu".into())].into(),
+                    interval: window.clone(),
+                },
+                policy: AggregationPolicy {
+                    metric_digest: stored.normalized.metric_digest.clone(),
+                    unit: "call".into(),
+                    quantity_scale: 9,
+                    algorithm: ReducerVersion {
+                        id: "additive_sum".into(),
+                        version: 1,
+                    },
+                    gauge: None,
+                    time_weight_unit_seconds: None,
+                    rounding: UsageRounding::HalfUp,
+                    contract_ref: "finality".into(),
+                    contract_version: 1,
+                },
+                expected_head_digest: None,
+            },
+        })
+    };
+    let frozen = usage
+        .dispatch(&ctx, "freeze-window", freeze(9)?)
+        .await
+        .map_err(|p| p.title)?;
+    let repeated = usage
+        .dispatch(&ctx, "freeze-window", freeze(10)?)
+        .await
+        .map_err(|p| p.title)?;
+    let same_content = usage
+        .dispatch(&ctx, "freeze-window-again", freeze(11)?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(!frozen.replayed && repeated.replayed && !same_content.replayed);
+    assert_eq!(frozen.result, repeated.result);
+    assert_eq!(frozen.result, same_content.result);
+    let ReceiptResult::Accepted { body, .. } = frozen.result else {
+        return Err("missing freeze receipt".into());
+    };
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct FrozenRef {
+        snapshot_ref: PrefixedUlid,
+        snapshot_digest: String,
+    }
+    let frozen: FrozenRef = body.decode()?;
+    let read = || ReadAggregate {
+        snapshot_ref: frozen.snapshot_ref.clone(),
+    };
+    let replayed = usage
+        .execute(&scope, read())
+        .await
+        .map_err(|p| p.title)?
+        .ok_or("missing snapshot")?;
+    assert_eq!(replayed.content.quantity, "12.000000001");
+    assert_eq!(replayed.content.members.len(), 1);
+    let member = &replayed.content.members[0];
+    assert_eq!(
+        (
+            member.source.as_str(),
+            member.fact_id.as_str(),
+            member.revision
+        ),
+        ("tariffler", "fact-1", 1)
+    );
+    assert_eq!(member.fact_digest, stored.normalized.digest);
+    assert_eq!(replayed.snapshot_digest, frozen.snapshot_digest);
+    assert_eq!(
+        replayed.snapshot_digest,
+        "sha256:b15bad3cbad3e2e2267e6ad92f55c00fc808c9b49ee24daf4d56daa64412a1eb"
+    );
+    assert_eq!(replayed.content.frontier_digest, frontier.digest);
+    assert!(
+        usage
+            .execute(&live, read())
+            .await
+            .map_err(|p| p.title)?
+            .is_none()
+    );
+
     let mut tx = store.begin_read(&scope).await?;
-    let audit: (i64, i64, i64, i64) = sqlx::query_as(
+    let audit: (i64, i64, i64, i64, i64, i64, i64) = sqlx::query_as(
         "SELECT (SELECT count(*) FROM billium_usage_fact),
                 (SELECT count(*) FROM billium_outbox_event WHERE type='usage.fact_admitted'),
                 (SELECT count(*) FROM billium_idempotency_receipt WHERE command_kind='usage.fact_submit' AND outcome='accepted'),
-                (SELECT count(*) FROM billium_money_commit_log)",
+                (SELECT count(*) FROM billium_money_commit_log),
+                (SELECT count(*) FROM billium_usage_aggregate),
+                (SELECT count(*) FROM billium_outbox_event WHERE type='usage.aggregate_frozen'),
+                (SELECT count(*) FROM billium_idempotency_receipt WHERE command_kind='usage.aggregate.freeze.v1' AND outcome='accepted')",
     )
     .fetch_one(tx.conn())
     .await?;
-    assert_eq!(audit, (1, 1, 1, 0));
+    assert_eq!(audit, (1, 1, 1, 0, 1, 1, 2));
     tx.commit().await?;
     eprintln!("Usage smoke after fixture setup: {:?}", start.elapsed());
     assert!(

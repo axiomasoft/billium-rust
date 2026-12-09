@@ -53,6 +53,10 @@
 - [PASS-2] P2.3 §6.3 — `crates/billium-store-pg/tests/settlements.rs:1`. Reproduce concurrent last-minor spending, refund/credit-note release races, crash/restart replay, retained over-capture, over-refund and discrepancy evidence versus confirmed cash, and FORCE RLS across tenant/seller/owner on PG 19.
 - [PASS-2] P2.3 §6.4 — `plan/phases/phase-02-ledger/P2.3-settlements.md:69`. Independent cp2 reviewer reruns §5 at the candidate SHA and records the result on the card.
 
+- [PASS-2] P3.1b §6b.3 — `crates/billium-usage/src/application/aggregation.rs:12`. Воспроизвести границу окна, неполный источник и замену ревизии по PHP-векторам. Зарегистрировать reducer v2 и проверить replay ранее сохранённого v1.
+- [PASS-2] P3.1b PG19 — `crates/billium-store-pg/src/adapters/usage/aggregate.rs:24`. Воспроизвести рестарт и гонки freeze/admission рядом с commit и обновлением evidence, stale head и межтенантную изоляцию под FORCE RLS.
+- [PASS-2] P3.1b §6b.4 — `plan/phases/phase-03-commercial/P3.1-usage.md:91`. Независимый ревьюер повторяет §5b с базой `52ff8899` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.
