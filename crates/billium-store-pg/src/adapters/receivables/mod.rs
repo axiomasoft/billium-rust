@@ -1,12 +1,16 @@
+mod allocations;
 mod corrections;
 mod credit_note;
+mod intents;
 mod invoice;
 mod queries;
+mod reallocations;
+mod settlement_queries;
 
 use std::{future::Future, marker::PhantomData};
 
 use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
-use billium_ledger::RecordObligation;
+use billium_ledger::{NoEffectVerifier, RecordObligation};
 use billium_platform::{
     AppliedCommand, BusinessRefusal, FinancialCommand, FinancialOperation, JsonObject, OutboxEvent,
     ReceiptResult,
@@ -20,6 +24,7 @@ use crate::TenantTx;
 /// Installed receivable command or correction for `PgFinancialRunner`. Bind the host's clock instant for this dispatch.
 pub struct ReceivableHandler<C> {
     at: UtcTimestamp,
+    closure_verifier: Option<Box<dyn NoEffectVerifier<TenantTx>>>,
     command: PhantomData<fn() -> C>,
 }
 
@@ -28,6 +33,7 @@ impl<C> ReceivableHandler<C> {
     pub fn new(at: UtcTimestamp) -> Self {
         Self {
             at,
+            closure_verifier: None,
             command: PhantomData,
         }
     }
@@ -35,6 +41,7 @@ impl<C> ReceivableHandler<C> {
 
 trait Mutation: DeserializeOwned + Send + Sync {
     const KIND: &'static str;
+    const NEEDS_NO_EFFECT_PROOF: bool = false;
     fn business_ref(&self) -> Result<String, ProblemCode>;
     fn write(
         &self,
@@ -86,6 +93,15 @@ impl<C: Mutation> FinancialOperation<TenantTx> for ReceivableHandler<C> {
                 events: vec![],
             });
         }
+        if C::NEEDS_NO_EFFECT_PROOF {
+            let verifier = self
+                .closure_verifier
+                .as_ref()
+                .ok_or(ProblemCode::OperationNotCancellable)?;
+            verifier
+                .verify(tx, cmd.id(), &cmd.input().decode()?)
+                .await?;
+        }
         Ok(input.write(tx, cmd, &reference, self.at).await?)
     }
 
@@ -119,6 +135,34 @@ impl<C: Mutation> FinancialOperation<TenantTx> for ReceivableHandler<C> {
 fn related_id(cmd: &FinancialCommand, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {
     PrefixedUlid::parse(&cmd.id().as_str().replacen("cmd", prefix, 1))
         .map_err(|_| ProblemCode::ValidationInvalid)
+}
+
+/// Derive a distinct ULID for each child of a multi-part financial command.
+fn part_id(
+    cmd: &FinancialCommand,
+    prefix: &str,
+    part: i32,
+    at: UtcTimestamp,
+) -> Result<PrefixedUlid, ProblemCode> {
+    use sha2::{Digest, Sha256};
+    if part == 0 {
+        return related_id(cmd, prefix);
+    }
+    let hash = Sha256::digest(format!("{}:{prefix}:{part}", cmd.id()));
+    let entropy = u64::from_be_bytes(
+        hash[..8]
+            .try_into()
+            .map_err(|_| ProblemCode::ValidationInvalid)?,
+    );
+    let milliseconds = u64::try_from(at.inner().as_millisecond().max(0))
+        .map_err(|_| ProblemCode::ValidationInvalid)?;
+    PrefixedUlid::from_parts(
+        prefix,
+        milliseconds,
+        u16::from_be_bytes([hash[8], hash[9]]),
+        entropy,
+    )
+    .map_err(|_| ProblemCode::ValidationInvalid)
 }
 
 fn event(

@@ -8,6 +8,12 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 use std::collections::BTreeMap;
 
+pub(crate) const REFERENCE_ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
+    .remove(b'-')
+    .remove(b'.')
+    .remove(b'_')
+    .remove(b'~');
+
 /// The economic snapshot carried by a verified payment.observation.v1 delivery.
 #[derive(Debug, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -170,15 +176,10 @@ impl PaymentObservation {
         } else {
             "observation"
         };
-        const ESCAPE: &percent_encoding::AsciiSet = &NON_ALPHANUMERIC
-            .remove(b'-')
-            .remove(b'.')
-            .remove(b'_')
-            .remove(b'~');
         let identity = format!(
             "{}:{}",
             self.source_authority,
-            utf8_percent_encode(&self.operation_ref, ESCAPE)
+            utf8_percent_encode(&self.operation_ref, REFERENCE_ESCAPE)
         );
         let reference = format!("{prefix}:{identity}#{}", self.operation_revision);
         if reference.len() <= 200 {

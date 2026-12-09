@@ -39,18 +39,22 @@ impl Mutation for CreateInvoice {
             .iter()
             .map(|l| l.obligation_ref.as_str())
             .collect();
-        let locked: Vec<(String,String,String,String,i64)> = sqlx::query_as(
-            "SELECT obligation_ref,id,customer_ref,currency,amount_due_minor+adjusted_minor FROM billium_obligation
+        let locked: Vec<(String,String,String,String,i64,i64)> = sqlx::query_as(
+            "SELECT obligation_ref,id,customer_ref,currency,amount_due_minor+adjusted_minor,allocated_minor FROM billium_obligation
              WHERE billing_account_ref=$1 AND obligation_ref=ANY($2) ORDER BY id FOR UPDATE")
             .bind(&self.billing_account_ref).bind(&refs).fetch_all(tx.conn()).await.map_err(unavailable)?;
         if locked.len() != refs.len() {
             return Err(ProblemCode::ReferenceUnknown);
         }
         let mut debts = BTreeMap::new();
-        for (reference, id, customer, currency, minor) in locked {
+        let mut allocated = 0_i64;
+        for (reference, id, customer, currency, minor, placed) in locked {
             if customer != self.customer_ref {
                 return Err(ProblemCode::ValidationInvalid);
             }
+            allocated = allocated
+                .checked_add(placed)
+                .ok_or(ProblemCode::ValidationInvalid)?;
             debts.insert(reference, (id, money(minor, &currency)?));
         }
         let mut ids = Vec::with_capacity(refs.len());
@@ -83,10 +87,10 @@ impl Mutation for CreateInvoice {
         }
         let invoice_id = related_id(cmd, "inv")?;
         let currency = totals.total().currency.as_str();
-        sqlx::query("INSERT INTO billium_invoice (id,billing_account_ref,invoice_ref,customer_ref,currency,total_minor,tax_minor,snapshot)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8)")
+        sqlx::query("INSERT INTO billium_invoice (id,billing_account_ref,invoice_ref,customer_ref,currency,total_minor,tax_minor,snapshot,allocated_minor)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)")
             .bind(invoice_id.as_str()).bind(&self.billing_account_ref).bind(&self.invoice_ref).bind(&self.customer_ref)
-            .bind(currency).bind(totals.total().minor).bind(totals.tax().minor).bind(snapshot(self.snapshot.as_ref())?)
+            .bind(currency).bind(totals.total().minor).bind(totals.tax().minor).bind(snapshot(self.snapshot.as_ref())?).bind(allocated)
             .execute(tx.conn()).await.map_err(write_error)?;
         sqlx::query("INSERT INTO billium_invoice_line (billing_account_ref,currency,invoice_id,obligation_id,position,amount_minor,tax_minor,snapshot)
             SELECT $1,$2,$3,id,pos-1,amount,tax,snapshot FROM unnest($4::text[],$5::bigint[],$6::bigint[],$7::text[])
@@ -150,8 +154,8 @@ impl Mutation for IssueInvoice {
         sqlx::query("UPDATE billium_invoice_line l SET amount_minor=o.amount_due_minor+o.adjusted_minor
             FROM billium_obligation o WHERE l.invoice_id=$1 AND l.obligation_id=o.id AND l.amount_minor<>o.amount_due_minor+o.adjusted_minor")
             .bind(&id).execute(tx.conn()).await.map_err(write_error)?;
-        let revision: i32 = sqlx::query_scalar("UPDATE billium_invoice SET status='issued',revision=revision+1,
-            total_minor=$2,tax_minor=$3,issued_at=$4::text::timestamptz WHERE id=$1 RETURNING revision")
+        let (revision,issued_status): (i32,String) = sqlx::query_as("UPDATE billium_invoice SET status=CASE WHEN allocated_minor=0 THEN 'issued' ELSE billium_collection_status($2,allocated_minor) END,revision=revision+1,
+            total_minor=$2,tax_minor=$3,issued_at=$4::text::timestamptz WHERE id=$1 RETURNING revision,status")
             .bind(&id).bind(totals.total().minor).bind(totals.tax().minor).bind(at.to_string())
             .fetch_one(tx.conn()).await.map_err(write_error)?;
         let total = totals.total().minor.to_string();
@@ -162,7 +166,7 @@ impl Mutation for IssueInvoice {
             class: Self::KIND.into(),
             body: JsonObject::encode(
                 &json!({"receipt_ref":reference,"invoice_ref":self.invoice_ref,
-                "billing_account_ref":self.billing_account_ref,"status":"issued","revision":revision,
+                "billing_account_ref":self.billing_account_ref,"status":issued_status,"revision":revision,
                 "total_minor":total,"currency":currency,"legal_document_ref":null}),
             )?,
             events: vec![event(cmd, "invoice.issued.v1", at, payload)?],

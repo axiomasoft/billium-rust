@@ -50,6 +50,8 @@
 - [PASS-2] P3.1a §6a.3 — `crates/billium-usage/src/application/mod.rs:10`. Сверить позднюю поправку и BC-ENV-45 с политиками закреплённых ревизий: целое token с нулевой дробной частью, дробное token, максимальная разрядность и выход за неё.
 - [PASS-2] P3.1a PG19 — `crates/billium-store-pg/tests/usage_admission.rs:96`. Воспроизвести рестарт и конкуренцию ACC-CON-12, конфликт при смене тела и гонку ревизий или source evidence. Сверить исходные байты, квитанцию, точные количества, публикации и изоляцию tenant/seller под FORCE RLS.
 - [PASS-2] P3.1a §6a.4 — `plan/phases/phase-03-commercial/P3.1-usage.md:81`. Независимый ревьюер повторяет §5a с базой `457539b9` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+- [PASS-2] P2.3 §6.3 — `crates/billium-store-pg/tests/settlements.rs:1`. Reproduce concurrent last-minor spending, refund/credit-note release races, crash/restart replay, retained over-capture, over-refund and discrepancy evidence versus confirmed cash, and FORCE RLS across tenant/seller/owner on PG 19.
+- [PASS-2] P2.3 §6.4 — `plan/phases/phase-02-ledger/P2.3-settlements.md:69`. Independent cp2 reviewer reruns §5 at the candidate SHA and records the result on the card.
 
 ## NOTE
 

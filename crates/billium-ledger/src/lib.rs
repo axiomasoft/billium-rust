@@ -10,6 +10,6 @@ pub use adapters::prepare_command;
 pub use application::*;
 pub use domain::{
     DuePolicy, InvoiceLineInput, InvoiceTotals, PaymentDecision, PaymentObservation,
-    PaymentRevision, adjusted_balance, valid_digest,
+    PaymentRevision, PaymentStatus, RefundAuthorization, adjusted_balance, valid_digest,
 };
 pub use ports::*;

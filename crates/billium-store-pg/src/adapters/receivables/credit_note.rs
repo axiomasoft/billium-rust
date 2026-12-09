@@ -1,14 +1,16 @@
 use std::collections::BTreeMap;
 
 use billium_core::{Money, ProblemCode, UtcTimestamp};
-use billium_ledger::{IssueCreditNote, adjusted_balance};
+use billium_ledger::{CreditNoteMode, IssueCreditNote, adjusted_balance};
 use billium_platform::{AppliedCommand, FinancialCommand, JsonObject};
 use serde_json::json;
 
 use super::{
     Mutation,
     corrections::{LockedInvoice, Original},
-    event, unavailable, write_error,
+    event,
+    reallocations::{Release, ReleaseScope},
+    unavailable, write_error,
 };
 use crate::TenantTx;
 
@@ -54,13 +56,28 @@ impl Mutation for IssueCreditNote {
         let mut amounts = Vec::new();
         let mut lines = Vec::new();
         let mut credited = invoice.credited;
+        let mut release = Release {
+            cmd,
+            reference,
+            at,
+            parts: 0,
+        };
         for (index, line) in self.lines.iter().enumerate() {
             let (id, open) = balances
                 .get(&line.obligation_ref)
                 .ok_or(ProblemCode::ReferenceUnknown)?;
-            // Until the allocation module lands, both donor modes have zero allocations to release.
+            let needed = (line.money.minor - *open).max(0);
+            let released = if needed > 0 && matches!(self.mode, CreditNoteMode::ReverseAllocations)
+            {
+                release
+                    .apply(tx, ReleaseScope::Obligation(id), needed, "credit_note")
+                    .await?
+            } else {
+                vec![]
+            };
+            let released_minor = if released.is_empty() { 0 } else { needed };
             adjusted_balance(
-                Money::new(*open, currency),
+                Money::new(*open + released_minor, currency),
                 Money::new(-line.money.minor, line.money.currency),
             )?;
             credited = credited
@@ -75,7 +92,7 @@ impl Mutation for IssueCreditNote {
             };
             lines.push(
                 json!({"credit_note_ref":line_ref,"obligation_ref":line.obligation_ref,
-                "amount_minor":line.money.minor.to_string(),"released_minor":"0","released":[]}),
+                "amount_minor":line.money.minor.to_string(),"released_minor":released_minor.to_string(),"released":released}),
             );
         }
         if credited > invoice.total.minor {
@@ -85,18 +102,12 @@ impl Mutation for IssueCreditNote {
         sqlx::query("UPDATE billium_obligation o SET credited_minor=credited_minor+l.amount,revision=revision+1
             FROM unnest($1::text[],$2::bigint[]) AS l(id,amount) WHERE o.id=l.id")
             .bind(&ids).bind(&amounts).execute(tx.conn()).await.map_err(write_error)?;
-        let status = if credited == invoice.total.minor {
-            "paid"
-        } else {
-            "partially_paid"
-        };
-        let revision: i32 = sqlx::query_scalar(
-            "UPDATE billium_invoice SET credited_minor=$2,status=$3,revision=revision+$4
-            WHERE id=$1 RETURNING revision",
+        let (revision,status): (i32,String) = sqlx::query_as(
+            "UPDATE billium_invoice SET credited_minor=$2,status=billium_collection_status(total_minor,allocated_minor+$2),revision=revision+$3
+            WHERE id=$1 RETURNING revision,status",
         )
         .bind(&invoice.id)
         .bind(credited)
-        .bind(status)
         .bind(count)
         .fetch_one(tx.conn())
         .await

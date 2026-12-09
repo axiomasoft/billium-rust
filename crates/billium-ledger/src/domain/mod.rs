@@ -1,7 +1,10 @@
+mod settlement;
+pub use settlement::*;
 mod payment_revision;
 pub use payment_revision::{PaymentDecision, PaymentRevision};
 mod observation;
 pub use observation::PaymentObservation;
+pub(crate) use observation::REFERENCE_ESCAPE;
 mod corrections;
 pub use corrections::*;
 

@@ -8,19 +8,16 @@ use std::{
     time::{Duration, Instant},
 };
 
-use billium_core::{Money, ProblemCode, UtcTimestamp};
+use billium_core::{Money, ProblemCode};
 use billium_ledger::{
     AdjustObligation, CreateInvoice, CreditNoteLine, CreditNoteMode, InvoiceLineInput,
     IssueCreditNote, IssueInvoice, MarkUncollectible, ReadInvoice, ReadInvoiceCorrections,
-    ReadObligation, RecordCustomerCredit, RecordObligation, RecordWriteOff, prepare_command,
+    ReadObligation, RecordCustomerCredit, RecordObligation, RecordWriteOff,
 };
-use billium_platform::{CommandReceipt, FinancialOperation, JsonObject};
-use billium_ports::{CommandBus, SemanticQuery};
-use billium_store_pg::{
-    FinancialContext, PgFinancialRunner, PgStore, ReceivableHandler, TenantScope, TenantTx,
-};
+use billium_platform::JsonObject;
+use billium_ports::SemanticQuery;
+use billium_store_pg::TenantScope;
 use billium_testkit::TestPg19;
-use serde::Serialize;
 use serde_json::json;
 
 #[path = "support/active_session.rs"]
@@ -31,28 +28,9 @@ mod support;
 use ledger_fixture::{accepted, context, id};
 use support::{Fixture, TENANT};
 
-struct Ledger {
-    store: PgStore,
-    ctx: FinancialContext,
-    at: UtcTimestamp,
-}
-
-impl Ledger {
-    async fn dispatch<C: Serialize>(
-        &self,
-        n: u64,
-        key: &str,
-        input: &C,
-    ) -> Result<CommandReceipt, Box<dyn Error>>
-    where
-        ReceivableHandler<C>: FinancialOperation<TenantTx>,
-    {
-        PgFinancialRunner::new(self.store.clone(), ReceivableHandler::<C>::new(self.at))
-            .dispatch(&self.ctx, key, prepare_command(id(n)?, input)?)
-            .await
-            .map_err(|p| format!("{key}: {}", p.title).into())
-    }
-}
+#[path = "support/ledger.rs"]
+mod ledger;
+use ledger::Ledger;
 
 #[tokio::test]
 async fn corrections_preserve_the_issued_bundle_and_its_source() -> Result<(), Box<dyn Error>> {

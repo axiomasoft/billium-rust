@@ -42,6 +42,14 @@ impl CustodyHandler<TenantTx> for PaymentProjection<'_> {
             return Ok(InboxEffect::Quarantined);
         }
 
+        // Serialize effect admission against a no-effect closure of this same intent.
+        let intent: Option<String> = sqlx::query_scalar(
+            "SELECT status FROM billium_settlement_intent WHERE business_intent_ref=$1 FOR UPDATE",
+        )
+        .bind(&o.business_intent_ref)
+        .fetch_optional(tx.conn())
+        .await
+        .map_err(unavailable)?;
         // Lock the original charge before a refund. Reconciliation takes the same lock.
         let mut parent_id = None;
         if let Some(reference) = &o.original_payment_ref {
@@ -145,7 +153,11 @@ impl CustodyHandler<TenantTx> for PaymentProjection<'_> {
                 refunded,
             })
             .collect();
-        let decision = o.decide(applied, held, &neighbors);
+        let decision = if intent.as_deref() == Some("closed_no_effect") {
+            PaymentDecision::Hold(Some("closed_intent_effect"))
+        } else {
+            o.decide(applied, held, &neighbors)
+        };
         let mode = decision.mode();
         let reason = match decision {
             PaymentDecision::Hold(reason) => reason,

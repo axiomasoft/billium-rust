@@ -58,7 +58,7 @@ impl SemanticQuery<ReadInvoice> for PgStore {
     fn execute<'a>(&'a self, ctx: &'a TenantScope, query: ReadInvoice) -> PortFuture<'a, Invoice> {
         Box::pin(async move {
             let mut tx = self.begin_read(ctx).await.map_err(problem)?;
-            let row = sqlx::query("SELECT id,status,revision,currency,total_minor,total_minor-credited_minor AS open_minor,tax_minor,subtotal_minor,snapshot::text,
+            let row = sqlx::query("SELECT id,status,revision,currency,total_minor,total_minor-credited_minor-allocated_minor AS open_minor,tax_minor,subtotal_minor,snapshot::text,
                 to_char(issued_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS issued_at
                 FROM billium_invoice WHERE billing_account_ref=$1 AND invoice_ref=$2")
                 .bind(&query.account).bind(&query.reference).fetch_optional(tx.conn()).await.map_err(unavailable)?

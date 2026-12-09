@@ -11,7 +11,11 @@ use sqlx::Row;
 use super::{Mutation, event, invoice::money, related_id, unavailable, write_error};
 use crate::TenantTx;
 
-fn identity(prefix: &str, reference: &str, other: &[&str]) -> Result<String, ProblemCode> {
+pub(super) fn identity(
+    prefix: &str,
+    reference: &str,
+    other: &[&str],
+) -> Result<String, ProblemCode> {
     if !valid_reference(reference) || !other.iter().all(|s| valid_reference(s)) {
         return Err(ProblemCode::ValidationInvalid);
     }
