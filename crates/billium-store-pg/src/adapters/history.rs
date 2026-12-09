@@ -206,7 +206,7 @@ impl SemanticQuery<HistoryKey> for PgHistory {
     }
 }
 
-async fn require_recovery(tx: &mut TenantTx) -> Result<(), ProblemCode> {
+pub(super) async fn require_recovery(tx: &mut TenantTx) -> Result<(), ProblemCode> {
     // Hold the recovery session against activation until the archive and receipt commit.
     let state: Option<String> = sqlx::query_scalar(
         "SELECT state FROM billium_financial_session ORDER BY epoch DESC LIMIT 1 FOR SHARE",

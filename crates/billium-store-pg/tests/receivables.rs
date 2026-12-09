@@ -18,6 +18,8 @@ use serde_json::json;
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/invoice_faults.rs"]
+mod invoice_faults;
 #[path = "support/publication.rs"]
 mod publication;
 mod support;
@@ -126,6 +128,7 @@ async fn record_draft_issue_and_replay_through_financial_bus() -> Result<(), Box
         .map_err(|p| p.title)?;
     assert_eq!(accepted(&stale), Err(ProblemCode::InvoiceFrozen));
 
+    invoice_faults::check(pg, &store, &ctx, &issue, &input).await?;
     publication::interrupt(
         pg,
         issue.dispatch(&ctx, "issue-invoice-a", prepare_command(id(5)?, &input)?),

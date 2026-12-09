@@ -101,6 +101,14 @@ impl MoneyWire {
         Self::parse(raw, AmountScale::ExactlyRepresentable)
     }
 
+    /// Decode an embedded FinBridge amount without changing its transport spelling.
+    pub fn deserialize_finbridge<'de, D: Deserializer<'de>>(input: D) -> Result<Self, D::Error> {
+        input
+            .deserialize_map(MoneyObject)?
+            .into_money(AmountScale::ExactlyRepresentable)
+            .map_err(de::Error::custom)
+    }
+
     fn parse(raw: &[u8], profile: AmountScale) -> Result<Self, ProblemCode> {
         let json = scan_json_strict(raw).map_err(|error| match error {
             // PHP reports a numeric MoneyWire field as a scale error, but

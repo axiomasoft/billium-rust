@@ -41,6 +41,9 @@ pub struct AckFacts {
 /// Highest committed position visible in the authorized seller scope.
 pub struct FactWatermark;
 
+/// Recover the accounting projection of an immutable outbox event in the seller's recovery session.
+pub struct BackfillAccountingEvent(pub billium_core::PrefixedUlid);
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -80,3 +80,72 @@ fn invoice_matches_vector_and_authenticates_the_complete_envelope() {
         invoice["expectedEnvelopeJcs"].as_str().unwrap().as_bytes()
     );
 }
+
+#[path = "support/inbox.rs"]
+mod inbox;
+
+#[test]
+fn vector_009_reexport_preserves_the_original_and_parks_changed_economics()
+-> Result<(), Box<dyn std::error::Error>> {
+    let vectors: Value = serde_json::from_slice(VECTORS).unwrap();
+    let v = vectors["vectors"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|v| v["vectorId"] == "JCS-FINBRIDGE-SOURCE-FACT-REF-009")
+        .unwrap();
+    let original = draft(&v["envelopeWithoutRootDigest"]);
+    let projector = FactProjector::new().unwrap();
+    let project = |d: &Value| projector.project(d.to_string().as_bytes()).unwrap();
+    let first = project(&original);
+    let mut inbox = inbox::Inbox::default();
+    assert_eq!(
+        inbox.ingest(&projector, first.canonical_bytes())?,
+        "applied"
+    );
+    let r = &v["redeliveredAtCursor99012"];
+    let mut redelivery = original.clone();
+    for field in ["cursorSeq", "specRevision", "occurredAt"] {
+        redelivery[field] = r[field].clone();
+    }
+    redelivery["money"]["amount"] = r["moneyAmount"].clone();
+    let replay = project(&redelivery);
+    assert_eq!(replay.digest(), r["expectedNewEnvelopeDigest"]);
+    assert_eq!(
+        replay.source_fact_ref(),
+        r["expectedSourceFactRefUnchanged"]
+    );
+    assert_eq!(
+        replay.economic_content_sha256(),
+        r["expectedEconomicContentSha256Unchanged"]
+    );
+    assert_eq!(
+        inbox.ingest(&projector, replay.canonical_bytes())?,
+        r["expectedIngestOutcome"]
+    );
+    let c = &v["conflictingPayloadSameFactRefAtCursor99013"];
+    let mut changed = original;
+    changed["cursorSeq"] = c["cursorSeq"].clone();
+    changed["money"]["amount"] = c["mutatedMoneyAmount"].clone();
+    let conflict = project(&changed);
+    assert_eq!(conflict.digest(), c["expectedValidEnvelopeDigest"]);
+    assert_eq!(
+        conflict.source_fact_ref(),
+        c["expectedSourceFactRefUnchanged"]
+    );
+    assert_eq!(
+        conflict.economic_content_sha256(),
+        c["expectedConflictingEconomicContentSha256"]
+    );
+    assert_eq!(
+        inbox.ingest(&projector, conflict.canonical_bytes())?,
+        c["expectedQuarantineReasonCode"]
+    );
+    assert_eq!(inbox.quarantine, [conflict.canonical_bytes()]);
+    assert_eq!(inbox.accepted.len(), 1);
+    assert_eq!(
+        inbox.accepted[first.source_fact_ref()].1,
+        first.canonical_bytes()
+    );
+    Ok(())
+}

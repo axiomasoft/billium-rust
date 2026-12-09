@@ -9,6 +9,7 @@ use serde::Deserialize;
 #[serde(rename_all = "camelCase")]
 struct HistoricalFact {
     fact_type: FactType,
+    #[serde(deserialize_with = "MoneyWire::deserialize_finbridge")]
     money: MoneyWire,
 }
 

@@ -93,6 +93,7 @@ struct SettledAdvance {
 #[serde(rename_all = "camelCase")]
 pub(crate) struct Draft {
     pub(crate) fact_type: FactType,
+    #[serde(deserialize_with = "MoneyWire::deserialize_finbridge")]
     pub(crate) money: MoneyWire,
     original_fact_ref: Option<String>,
     settlement_channel: Option<SettlementChannel>,

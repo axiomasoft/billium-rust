@@ -79,18 +79,10 @@
 - [PASS-2] P5.2b §6b.3 — `crates/billium-store-pg/tests/reconciliation.rs:1`. Interrupt a multi-page review and restart after replay authorization commits. Race claims, callback material and independent egress retirement under cross-tenant/seller RLS. Verify cursor, retry deadline, original request identity and single invocation survive restart.
 - [PASS-2] P5.2b §6b.4 — `plan/phases/phase-05-execution/P5.2-evidence-repair.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
 
-- [PASS-2] P6.1a §6a.3 — `crates/billium-finbridge/src/application/mod.rs:1`. Reproduce vector 009 redelivery at 99012 and same-ref changed economics at 99013, including the consumer's PAYLOAD_CONFLICT_SAME_FACT_REF classification.
-- [PASS-2] P6.1a §6a.4 — `plan/phases/phase-06-finbridge/P6.1-accounting-facts.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/work.rs:17`. Проверить потерю ответа, поздний и повторный callback, коррекцию и повтор lookup по неизменному external ID. Воспроизвести рестарт и конкуренцию claim/finish на PG 19, усилить backoff и проверить изоляцию tenant/seller/namespace под FORCE RLS.
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/commands.rs:122`. Сверить исключительные эффекты и provenance, независимые версии политики коррекции и проекцию внешних подтверждений с закреплёнными PHP-сценариями.
 - [PASS-2] P5.3 §6.4 — `plan/phases/phase-05-execution/P5.3-fiscal.md:66`. Независимый ревьюер воспроизводит §5 на SHA кандидата и прикладывает SHA, команду и итог.
-- [PASS-2] P6.1b — crates/billium-store-pg/src/adapters/accounting/mod.rs:1 — §6b.3 inject failures at each of the four writes, race/restart publishers on PG19, and backfill pre-export history in recovery with identical source identities.
-- [PASS-2] P6.1b — crates/billium-store-pg/tests/receivables.rs:1 — §6b.4 independent reviewer reruns the scoped gate on the candidate SHA and records the result.
 
-- [PASS-2] P6.2 · crates/billium-store-pg/src/adapters/accounting/cursors.rs:1 · §6.3. Exercise reversed writer commit order, interrupted ack response and restart, cross-seller isolation, and repeated archive ingestion against the consumer.
-- [PASS-2] P6.2 · plan/phases/phase-06-finbridge/P6.2-cursor-export.md:1 · §6.4. Independent reviewer reproduces the full scoped gate on the candidate SHA and records the result.
-- [PASS-2] P6.3 · crates/billium-store-pg/src/adapters/accounting/balance.rs:1 · §6.3. Compare checkpoints with an independent journal replay across restart, concurrent commits, two sellers and currencies. Verify alias parity and absent watermarks. Exercise P9.1 raw retention, quarantine and consumer deltas.
-- [PASS-2] P6.3 · plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md:1 · §6.4. Independent reviewer reproduces the scoped gate on the candidate SHA and records the result.
 - [PASS-2] P8.1a §6a.3 · crates/billium-store-pg/tests/history_import.rs:1 · Restart between observation_queued and ledger receipt, race same-revision conflicts, verify missing-parent quarantine and rollback under PG 19.
 - [PASS-2] P8.1a §6a.4 · plan/phases/phase-08-migration/P8.1-history-import.md:1 · Independent reviewer reruns the full slice gate on the candidate SHA and records the result.
 

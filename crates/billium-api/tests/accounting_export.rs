@@ -24,6 +24,11 @@ use std::{
 };
 use tower::ServiceExt;
 
+#[path = "../../billium-finbridge/tests/support/inbox.rs"]
+mod inbox;
+
+#[path = "../../billium-store-pg/tests/support/historical_fact.rs"]
+mod historical_fact;
 #[path = "../../billium-store-pg/tests/support/mod.rs"]
 mod support;
 
@@ -37,23 +42,8 @@ async fn seed(store: &PgStore, scope: &TenantScope) -> Result<Vec<u8>, Box<dyn E
         .iter()
         .find(|v| v["vectorId"] == "JCS-FINBRIDGE-SOURCE-FACT-REF-009")
         .ok_or("missing vector 009")?;
-    let mut draft = vector["envelopeWithoutRootDigest"].clone();
-    for field in ["schema", "sourceFactRef"] {
-        draft
-            .as_object_mut()
-            .ok_or("missing draft object")?
-            .remove(field);
-    }
-    draft["environment"] = json!("test");
-    let fact = FactProjector::new()?.project(&serde_json::to_vec(&draft)?)?;
-    let mut tx = store.begin_write(scope).await?;
-    sqlx::query("INSERT INTO billium_idempotency_receipt (id,command_kind,command_key,digest) VALUES ('cmd_01J00000000000000000000000','invoice.issue','seed',$1)")
-        .bind(fact.digest()).execute(tx.conn()).await?;
-    sqlx::query("INSERT INTO billium_accounting_fact (id,receipt_id,event_id,cursor_seq,fact_type,aggregate_ref,source_fact_ref,digest,economic_sha256,envelope)
-        VALUES ('fct_01J00000000000000000000000','cmd_01J00000000000000000000000','evt_01J00000000000000000000000',10450,'invoice.issued',$1,$2,$3,$4,$5)")
-        .bind(draft["aggregateRef"].as_str()).bind(fact.source_fact_ref()).bind(fact.digest()).bind(fact.economic_content_sha256()).bind(fact.canonical_bytes()).execute(tx.conn()).await?;
-    tx.commit().await?;
-    Ok(fact.canonical_bytes().to_vec())
+    let draft = vector["envelopeWithoutRootDigest"].clone();
+    historical_fact::seed(store, scope, draft).await
 }
 
 fn keypair(seed: u8) -> (Ed25519Signer, Ed25519Verifier) {
@@ -177,6 +167,19 @@ async fn missed_wakeup_pull_ack_and_archive() -> Result<(), Box<dyn Error>> {
         manifest["sha256"],
         format!("sha256:{:x}", Sha256::digest(&bytes))
     );
+    let mut inbox = inbox::Inbox::default();
+    let projector = FactProjector::new()?;
+    for outcome in ["applied", "noopAlreadyApplied"] {
+        for line in bytes
+            .strip_suffix(b"\n")
+            .ok_or("unfinished archive")?
+            .split(|b| *b == b'\n')
+        {
+            assert_eq!(inbox.ingest(&projector, line)?, outcome);
+        }
+    }
+    assert_eq!(inbox.accepted.len(), 1);
+    assert!(inbox.quarantine.is_empty());
     assert_eq!(
         call(&app, &neutral, &request(&alias), &client, false)
             .await?
@@ -220,6 +223,17 @@ async fn missed_wakeup_pull_ack_and_archive() -> Result<(), Box<dyn Error>> {
     );
     assert_eq!(snapshot(0).await?, zero);
     assert_eq!(snapshot(10450).await?, invoice);
+    let alias = "/api/v1/aifina/reconciliation/account-62?atCursorSeq=10450&currency=RUB";
+    let response = call(&app, alias, &request(alias), &client, false).await?;
+    assert_eq!(response.status(), 200);
+    let sig = response.headers()[WIRE_SIGNATURE_HEADER]
+        .to_str()?
+        .to_owned();
+    let bytes = to_bytes(response.into_body(), 65536).await?;
+    assert_eq!(
+        verify_json(&verify, &sig, &bytes)?.1.decode::<Value>()?,
+        invoice
+    );
     let receipt = PrefixedUlid::from_parts("cmd", 0, 0, 2)?;
     let mut tx = store.begin_write(&scope).await?;
     sqlx::query("INSERT INTO billium_idempotency_receipt (id,command_kind,command_key,digest) VALUES ($1,'payment.captured','paid',$2)")
