@@ -8,6 +8,7 @@ mod observations;
 pub use observations::*;
 mod receivables;
 pub use receivables::ReceivableHandler;
+mod accounting;
 mod authority;
 mod control_receipt;
 mod module_lifecycle;

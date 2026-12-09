@@ -1,18 +1,35 @@
+use super::accounting::AccountingExport;
 use super::{BillingSchema, StoreError};
 use crate::TenantScope;
 use sqlx::{PgConnection, PgPool, Postgres, Row, Transaction};
+use std::sync::Arc;
 
 /// Runtime entry point, configured with the billium_app pool and its installation schema.
 #[derive(Clone)]
 pub struct PgStore {
     pool: PgPool,
+    accounting: Option<Arc<AccountingExport>>,
     pub(super) schema: BillingSchema,
 }
 
 impl PgStore {
     /// Uses an application pool separate from the migration owner.
     pub fn new(pool: PgPool, schema: BillingSchema) -> Self {
-        Self { pool, schema }
+        Self {
+            pool,
+            schema,
+            accounting: None,
+        }
+    }
+
+    /// Enable accounting publication for the host grant with its explicit tax hints.
+    pub fn with_accounting_export(
+        mut self,
+        scope: TenantScope,
+        tax_context: billium_platform::JsonObject,
+    ) -> Result<Self, billium_core::ProblemCode> {
+        self.accounting = Some(Arc::new(AccountingExport::new(scope, tax_context)?));
+        Ok(self)
     }
 
     /// Starts a read-only repeatable snapshot under the caller's RLS scope.
@@ -117,6 +134,11 @@ impl PgStore {
         }
         Ok(TenantTx {
             tx,
+            accounting: self
+                .accounting
+                .as_ref()
+                .filter(|export| &export.scope == scope)
+                .cloned(),
             event_destinations: Vec::new(),
         })
     }
@@ -124,6 +146,7 @@ impl PgStore {
 
 /// Active, scoped transaction. Dropping it without committing rolls it back.
 pub struct TenantTx {
+    pub(super) accounting: Option<Arc<AccountingExport>>,
     tx: Transaction<'static, Postgres>,
     pub(super) event_destinations: Vec<String>,
 }

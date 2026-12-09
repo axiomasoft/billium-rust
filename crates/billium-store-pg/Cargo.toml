@@ -15,6 +15,7 @@ billium-collection = { path = "../billium-collection" }
 billium-core = { path = "../billium-core" }
 billium-documents = { path = "../billium-documents" }
 billium-execution = { path = "../billium-execution" }
+billium-finbridge = { path = "../billium-finbridge" }
 billium-ledger = { path = "../billium-ledger" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }

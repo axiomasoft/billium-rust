@@ -5,6 +5,7 @@ pub(super) use commercial_correction::credit_usage;
 mod credit_note;
 mod intents;
 mod invoice;
+pub(super) use invoice::money as invoice_money;
 mod queries;
 mod reallocations;
 mod settlement_queries;

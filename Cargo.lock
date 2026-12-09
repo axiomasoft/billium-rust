@@ -320,6 +320,7 @@ dependencies = [
  "billium-core",
  "billium-documents",
  "billium-execution",
+ "billium-finbridge",
  "billium-ledger",
  "billium-platform",
  "billium-ports",

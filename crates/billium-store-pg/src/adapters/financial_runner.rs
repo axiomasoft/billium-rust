@@ -195,6 +195,9 @@ impl FinancialTransaction for TenantTx {
         .execute(self.conn())
         .await
         .map_err(unavailable)?;
+        if let Some(export) = self.accounting.clone() {
+            export.publish(self, receipt_id, event).await?;
+        }
         let destinations = self.event_destinations.clone();
         enqueue(self, &event.id, &destinations).await
     }

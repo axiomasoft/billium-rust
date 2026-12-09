@@ -2,6 +2,7 @@
 //! |---|---|---|
 //! | Billium a3910f4, InvoiceCommandsTest::test_draft_attaches_obligations_numbers_nothing_and_replays_by_business_identity | o1 and o2, in that order | 700 + 300 gross, 100 included tax, 900 subtotal, same business receipt under another key |
 //! | Billium a3910f4, ledger migration 200003, billium_issue_invoice | Issue the unallocated draft and replay | issued revision 2, one publication, no legal number |
+//! | Billium `a3910f4`, ReceivableFactMapper; AiFina `2ca8d48`, accounting.fact.v1 | Publish invoice through PgFinancialRunner | 1000 minor, one immutable projection, three pinned hashes, isolated seller |
 use std::{
     error::Error,
     time::{Duration, Instant},
@@ -34,6 +35,10 @@ async fn record_draft_issue_and_replay_through_financial_bus() -> Result<(), Box
     let fixture = Fixture::install(pg).await?;
     let (_, store) = fixture.connect().await?;
     let scope = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
+    let store = store.with_accounting_export(
+        scope.clone(),
+        JsonObject::encode(&json!({"taxabilityClass":"STANDARD_TAXABLE","priceIncludesVat":true}))?,
+    )?;
     active_session::install_active_session(pg, &store, &scope).await?;
     let ctx = context(&scope)?;
     let at: UtcTimestamp = "2026-12-01T00:00:00Z".parse()?;
@@ -217,7 +222,47 @@ async fn record_draft_issue_and_replay_through_financial_bus() -> Result<(), Box
             .fetch_all(tx.conn())
             .await?;
     assert_eq!(evidence,[(id(5)?.to_string(),r#"{"billing_account_ref":"account-a","currency":"RUB","invoice_ref":"invoice-a","legal_document_ref":null,"revision":2,"total_minor":"1000"}"#.into())]);
+    // A replay by either identity must retain exactly the first envelope and source reference.
+    let facts: Vec<(String, String, String, Vec<u8>)> = sqlx::query_as(
+        "SELECT f.source_fact_ref,f.digest,f.economic_sha256,f.envelope
+        FROM billium_accounting_fact f JOIN billium_idempotency_receipt r ON r.id=f.receipt_id
+        JOIN billium_outbox_event e ON e.id=f.event_id AND e.receipt_id=r.id
+        WHERE r.id=$1 AND r.outcome='accepted'",
+    )
+    .bind(id(5)?.as_str())
+    .fetch_all(tx.conn())
+    .await?;
+    assert_eq!(facts.len(), 1);
+    let (source, transport, economic, envelope) = &facts[0];
+    assert_eq!(
+        source,
+        "sha256:7f52e2f992e54f1ae93b1a906aec728c8f945db278736feca0ad4a9de94eade4"
+    );
+    assert_eq!(
+        transport,
+        "sha256:2f06cde088b8fe29bcb67e674d3e7abfdaf4a8b707712d6696a97de138159a5b"
+    );
+    assert_eq!(
+        economic,
+        "sha256:6f8658dfa992e7f4db3eceedff9c3d5b94a072dafe97e6c9291f69e3df089087"
+    );
+    let envelope: serde_json::Value = serde_json::from_slice(envelope)?;
+    assert_eq!(envelope["digest"], transport.as_str());
+    assert_eq!(
+        envelope["money"],
+        json!({"amount":"10.00","currency":"RUB"})
+    );
+    let fact_count: i64 = sqlx::query_scalar("SELECT count(*) FROM billium_accounting_fact")
+        .fetch_one(tx.conn())
+        .await?;
+    assert_eq!(fact_count, 1);
     tx.commit().await?;
+    let mut hidden = store.begin_read(&other).await?;
+    let visible: i64 = sqlx::query_scalar("SELECT count(*) FROM billium_accounting_fact")
+        .fetch_one(hidden.conn())
+        .await?;
+    assert_eq!(visible, 0);
+    hidden.commit().await?;
     assert!(
         started.elapsed() < Duration::from_secs(5),
         "receivables smoke took {:?}",

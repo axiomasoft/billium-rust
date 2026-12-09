@@ -12,7 +12,7 @@ fn snapshot(value: Option<&JsonObject>) -> Result<String, ProblemCode> {
     value.map_or_else(|| Ok("{}".to_owned()), JsonObject::canonical)
 }
 
-pub(super) fn money(minor: i64, currency: &str) -> Result<Money, ProblemCode> {
+pub(in crate::adapters) fn money(minor: i64, currency: &str) -> Result<Money, ProblemCode> {
     Ok(Money::new(
         minor,
         currency

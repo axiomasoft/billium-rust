@@ -118,3 +118,5 @@
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/work.rs:17`. Проверить потерю ответа, поздний и повторный callback, коррекцию и повтор lookup по неизменному external ID. Воспроизвести рестарт и конкуренцию claim/finish на PG 19, усилить backoff и проверить изоляцию tenant/seller/namespace под FORCE RLS.
 - [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/commands.rs:122`. Сверить исключительные эффекты и provenance, независимые версии политики коррекции и проекцию внешних подтверждений с закреплёнными PHP-сценариями.
 - [PASS-2] P5.3 §6.4 — `plan/phases/phase-05-execution/P5.3-fiscal.md:66`. Независимый ревьюер воспроизводит §5 на SHA кандидата и прикладывает SHA, команду и итог.
+- [PASS-2] P6.1b — crates/billium-store-pg/src/adapters/accounting/mod.rs:1 — §6b.3 inject failures at each of the four writes, race/restart publishers on PG19, and backfill pre-export history in recovery with identical source identities.
+- [PASS-2] P6.1b — crates/billium-store-pg/tests/receivables.rs:1 — §6b.4 independent reviewer reruns the scoped gate on the candidate SHA and records the result.

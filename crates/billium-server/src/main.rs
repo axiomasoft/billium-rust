@@ -16,6 +16,7 @@ use std::{collections::HashMap, env, error::Error, fs, net::SocketAddr};
 #[serde(deny_unknown_fields)]
 struct HostConfig {
     listen: SocketAddr,
+    accounting_tax_context: Option<billium_platform::JsonObject>,
     schema: String,
     tenant: String,
     installation: String,
@@ -72,8 +73,12 @@ async fn main() -> Result<(), Box<dyn Error>> {
     let client = VerifyingKey::from_bytes(&key(&config.client_key)?)?;
     let signer = SigningKey::from_bytes(&key(&env::var("BILLIUM_SIGNING_SEED")?)?);
     let pool = sqlx::PgPool::connect(&env::var("DATABASE_URL")?).await?;
+    let mut store = PgStore::new(pool, BillingSchema::new(&config.schema)?);
+    if let Some(tax) = config.accounting_tax_context {
+        store = store.with_accounting_export(scope.clone(), tax)?;
+    }
     let host = LedgerHost {
-        store: PgStore::new(pool, BillingSchema::new(&config.schema)?),
+        store,
         context: ObservationContext {
             financial: FinancialContext {
                 scope,

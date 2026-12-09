@@ -148,6 +148,11 @@ pub async fn migrate_platform(
             "fiscal policies, receipts and evidence",
             include_str!("../../../../migrations/execution/0026_fiscal.sql"),
         ),
+        (
+            27,
+            "immutable accounting facts",
+            include_str!("../../../../migrations/finbridge/0026_accounting_facts.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
