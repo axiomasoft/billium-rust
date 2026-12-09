@@ -96,7 +96,7 @@ START_TS=$(date +%s)
 rc=0
 timeout --signal=TERM --kill-after=30s "${TIMEOUT_SEC}s" \
   codex -a never exec --ephemeral \
-    -s workspace-write \
+    -s danger-full-access \
     -C "$WT_DIR" \
     --add-dir "$REPO_DIR/.git" \
     --add-dir "$CARGO_TARGET_DIR" \
