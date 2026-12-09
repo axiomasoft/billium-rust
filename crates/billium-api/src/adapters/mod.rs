@@ -1,3 +1,5 @@
+mod accounting;
+pub use accounting::{AccountingSubscriber, accounting_router};
 mod documents;
 mod fiscal;
 
@@ -51,6 +53,10 @@ fn ledger_routes() -> Router<Arc<LedgerHost>> {
 type Outcome = Result<(u16, Value), ProblemDetails>;
 
 fn signed_response(host: &LedgerHost, outcome: Outcome) -> Response {
+    sign_outcome(&host.signer, outcome)
+}
+
+fn sign_outcome(signer: &billium_wire::Ed25519Signer, outcome: Outcome) -> Response {
     let (status, mime, value) = match outcome {
         Ok((s, v)) => (s, "application/json", v),
         Err(mut p) => {
@@ -69,7 +75,7 @@ fn signed_response(host: &LedgerHost, outcome: Outcome) -> Response {
     else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
-    let Ok(signature) = sign_json(&host.signer, &bytes) else {
+    let Ok(signature) = sign_json(signer, &bytes) else {
         return StatusCode::INTERNAL_SERVER_ERROR.into_response();
     };
     (

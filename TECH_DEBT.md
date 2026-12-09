@@ -120,3 +120,6 @@
 - [PASS-2] P5.3 §6.4 — `plan/phases/phase-05-execution/P5.3-fiscal.md:66`. Независимый ревьюер воспроизводит §5 на SHA кандидата и прикладывает SHA, команду и итог.
 - [PASS-2] P6.1b — crates/billium-store-pg/src/adapters/accounting/mod.rs:1 — §6b.3 inject failures at each of the four writes, race/restart publishers on PG19, and backfill pre-export history in recovery with identical source identities.
 - [PASS-2] P6.1b — crates/billium-store-pg/tests/receivables.rs:1 — §6b.4 independent reviewer reruns the scoped gate on the candidate SHA and records the result.
+
+- [PASS-2] P6.2 · crates/billium-store-pg/src/adapters/accounting/cursors.rs:1 · §6.3. Exercise reversed writer commit order, interrupted ack response and restart, cross-seller isolation, and repeated archive ingestion against the consumer.
+- [PASS-2] P6.2 · plan/phases/phase-06-finbridge/P6.2-cursor-export.md:1 · §6.4. Independent reviewer reproduces the full scoped gate on the candidate SHA and records the result.

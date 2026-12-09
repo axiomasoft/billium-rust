@@ -1,0 +1,182 @@
+//! S03.02 §2: pull after 10400 and acknowledge 10450 after losing the wakeup.
+use axum::{
+    Router,
+    body::{Body, to_bytes},
+    http::Request,
+};
+use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+use billium_api::{AccountingSubscriber, accounting_router};
+use billium_core::scan_json_strict;
+use billium_finbridge::FactProjector;
+use billium_store_pg::{PgStore, TenantScope};
+use billium_testkit::TestPg19;
+use billium_wire::{Ed25519Signer, Ed25519Verifier, WIRE_SIGNATURE_HEADER, sign_json, verify_json};
+use ed25519_dalek::SigningKey;
+use serde_json::{Value, json};
+use sha2::{Digest, Sha256};
+use std::{
+    collections::HashMap,
+    error::Error,
+    sync::Arc,
+    time::{Duration, Instant},
+};
+use tower::ServiceExt;
+
+#[path = "../../billium-store-pg/tests/support/mod.rs"]
+mod support;
+
+async fn seed(store: &PgStore, scope: &TenantScope) -> Result<Vec<u8>, Box<dyn Error>> {
+    let vectors: Value = serde_json::from_slice(include_bytes!(
+        "../../../plan/materials/schemas/rfc8785-jcs-and-source-fact-ref-vectors.json"
+    ))?;
+    let vector = vectors["vectors"]
+        .as_array()
+        .ok_or("missing vector list")?
+        .iter()
+        .find(|v| v["vectorId"] == "JCS-FINBRIDGE-SOURCE-FACT-REF-009")
+        .ok_or("missing vector 009")?;
+    let mut draft = vector["envelopeWithoutRootDigest"].clone();
+    for field in ["schema", "sourceFactRef"] {
+        draft
+            .as_object_mut()
+            .ok_or("missing draft object")?
+            .remove(field);
+    }
+    draft["environment"] = json!("test");
+    let fact = FactProjector::new()?.project(&serde_json::to_vec(&draft)?)?;
+    let mut tx = store.begin_write(scope).await?;
+    sqlx::query("INSERT INTO billium_idempotency_receipt (id,command_kind,command_key,digest) VALUES ('cmd_01J00000000000000000000000','invoice.issue','seed',$1)")
+        .bind(fact.digest()).execute(tx.conn()).await?;
+    sqlx::query("INSERT INTO billium_accounting_fact (id,receipt_id,event_id,cursor_seq,fact_type,aggregate_ref,source_fact_ref,digest,economic_sha256,envelope)
+        VALUES ('fct_01J00000000000000000000000','cmd_01J00000000000000000000000','evt_01J00000000000000000000000',10450,'invoice.issued',$1,$2,$3,$4,$5)")
+        .bind(draft["aggregateRef"].as_str()).bind(fact.source_fact_ref()).bind(fact.digest()).bind(fact.economic_content_sha256()).bind(fact.canonical_bytes()).execute(tx.conn()).await?;
+    tx.commit().await?;
+    Ok(fact.canonical_bytes().to_vec())
+}
+
+fn keypair(seed: u8) -> (Ed25519Signer, Ed25519Verifier) {
+    let key = SigningKey::from_bytes(&[seed; 32]);
+    let verifier = Ed25519Verifier::new(HashMap::from([("key".into(), key.verifying_key())]));
+    (Ed25519Signer::new("key".into(), key), verifier)
+}
+
+async fn call(
+    app: &Router,
+    path: &str,
+    context: &Value,
+    signer: &Ed25519Signer,
+    post: bool,
+) -> Result<axum::response::Response, Box<dyn Error>> {
+    let input = context.to_string();
+    let request = Request::builder()
+        .method(if post { "POST" } else { "GET" })
+        .uri(path)
+        .header("content-type", "application/json")
+        .header(WIRE_SIGNATURE_HEADER, sign_json(signer, input.as_bytes())?)
+        .body(if post {
+            Body::from(input)
+        } else {
+            Body::empty()
+        })?;
+    Ok(app.clone().oneshot(request).await?)
+}
+
+#[tokio::test]
+async fn missed_wakeup_pull_ack_and_archive() -> Result<(), Box<dyn Error>> {
+    let pg = TestPg19::shared()?;
+    let start = Instant::now();
+    let fixture = support::Fixture::install(pg).await?;
+    let (_, store) = fixture.connect().await?;
+    let scope = TenantScope::new(
+        support::TENANT,
+        "inst_axioma_cloud_ru1",
+        "seller_axioma_ooo",
+        "test",
+    )?;
+    let expected = seed(&store, &scope).await?;
+    let (client, ingress) = keypair(1);
+    let (signer, verify) = keypair(2);
+    let service = Arc::new(AccountingSubscriber::new(
+        store,
+        scope,
+        "books".into(),
+        ingress,
+        signer,
+    )?);
+    let (head, hint, sig) = service.wakeup().await.map_err(|p| p.title)?;
+    assert_eq!(head, 10450);
+    let hint: Value = verify_json(&verify, &sig, &hint)?.1.decode()?;
+    assert_eq!(hint["cursorSeq"], "10450");
+    let app = accounting_router(service);
+    let context = |schema: &str| json!({"schema":schema,"tenantRef":support::TENANT,"installationRef":"inst_axioma_cloud_ru1","sellerRef":"seller_axioma_ooo","subscriberRef":"books","environment":"test"});
+    let request = |path: &str| {
+        let mut value = context("billium.accounting.request.v1");
+        value["target"] = json!(path);
+        value["method"] = json!("GET");
+        value
+    };
+    let get = |path: &str| format!("{path}?afterCursor=10400&limit=100");
+    let alias = get("/api/v1/aifina/facts");
+    let root = "/billium/v1/sellers/seller_axioma_ooo/accounting";
+    let neutral = get(&format!("{root}/facts"));
+    let ack_alias = "/api/v1/aifina/cursors/ack";
+    let ack_neutral = format!("{root}/cursors/ack");
+    let mut ack = context("billium.accounting.ack.v1");
+    ack["ackedCursorSeq"] = json!("10450");
+    let mut pages = Vec::new();
+    for (path, ack_path) in [(&alias, ack_alias), (&neutral, ack_neutral.as_str())] {
+        let response = call(&app, path, &request(path), &client, false).await?;
+        assert_eq!(response.status(), 200);
+        let sig = response.headers()[WIRE_SIGNATURE_HEADER]
+            .to_str()?
+            .to_owned();
+        let body = to_bytes(response.into_body(), 65536).await?;
+        let page: Value = verify_json(&verify, &sig, &body)?.1.decode()?;
+        assert_eq!(page["throughCursor"], "10450");
+        assert_eq!(
+            page["facts"][0]["money"],
+            json!({"currency":"RUB","amount":"146400.00"})
+        );
+        assert_eq!(
+            scan_json_strict(page["facts"][0].to_string().as_bytes())?.canonical_bytes()?,
+            expected
+        );
+        pages.push(body);
+        let receipt = call(&app, ack_path, &ack, &client, true).await?;
+        assert_eq!(receipt.status(), 200);
+        let sig = receipt.headers()[WIRE_SIGNATURE_HEADER]
+            .to_str()?
+            .to_owned();
+        let body = to_bytes(receipt.into_body(), 65536).await?;
+        assert_eq!(
+            verify_json(&verify, &sig, &body)?.1.decode::<Value>()?["ackedCursorSeq"],
+            "10450"
+        );
+    }
+    assert_eq!(pages[0], pages[1]);
+    let path = get(&format!("{root}/facts.jcs.ndjson"));
+    let archive = call(&app, &path, &request(&path), &client, false).await?;
+    assert_eq!(archive.status(), 200);
+    let manifest = URL_SAFE_NO_PAD.decode(archive.headers()["x-billium-manifest"].as_bytes())?;
+    let manifest: Value = verify_json(
+        &verify,
+        archive.headers()[WIRE_SIGNATURE_HEADER].to_str()?,
+        &manifest,
+    )?
+    .1
+    .decode()?;
+    let bytes = to_bytes(archive.into_body(), 65536).await?;
+    assert_eq!(bytes.as_ref(), [expected.as_slice(), b"\n"].concat());
+    assert_eq!(
+        manifest["sha256"],
+        format!("sha256:{:x}", Sha256::digest(&bytes))
+    );
+    assert_eq!(
+        call(&app, &neutral, &request(&alias), &client, false)
+            .await?
+            .status(),
+        401
+    );
+    assert!(start.elapsed() < Duration::from_secs(5));
+    Ok(())
+}

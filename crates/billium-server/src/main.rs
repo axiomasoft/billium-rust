@@ -1,7 +1,11 @@
 //! Ledger-only server. Read a host-provisioned grant from BILLIUM_HOST_CONFIG
 //! (file path), DATABASE_URL for billium_app and BILLIUM_SIGNING_SEED (hex).
+//! Optional `accounting_subscriber` provisions a stable `subscriber`, `kid` and hex
+//! `public_key` for pull, ack and file export. Set `wakeup_url` for push hints and
+//! `wakeup_ca_pem` to the trusted CA certificate for an HTTPS consumer.
 #![forbid(unsafe_code)]
-use billium_api::{LedgerHost, router};
+mod accounting;
+use billium_api::{AccountingSubscriber, LedgerHost, accounting_router, router};
 use billium_core::UtcTimestamp;
 use billium_platform::ObservationGrant;
 use billium_store_pg::{
@@ -10,12 +14,14 @@ use billium_store_pg::{
 use billium_wire::{Ed25519Signer, Ed25519Verifier};
 use ed25519_dalek::{SigningKey, VerifyingKey};
 use serde::Deserialize;
+use std::sync::Arc;
 use std::{collections::HashMap, env, error::Error, fs, net::SocketAddr};
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct HostConfig {
     listen: SocketAddr,
+    accounting_subscriber: Option<accounting::ExportConfig>,
     accounting_tax_context: Option<billium_platform::JsonObject>,
     schema: String,
     tenant: String,
@@ -77,6 +83,24 @@ async fn main() -> Result<(), Box<dyn Error>> {
     if let Some(tax) = config.accounting_tax_context {
         store = store.with_accounting_export(scope.clone(), tax)?;
     }
+    let mut export = axum::Router::new();
+    if let Some(settings) = config.accounting_subscriber {
+        let verifier = Ed25519Verifier::new(HashMap::from([(
+            settings.kid,
+            VerifyingKey::from_bytes(&key(&settings.public_key)?)?,
+        )]));
+        let subscriber = Arc::new(AccountingSubscriber::new(
+            store.clone(),
+            scope.clone(),
+            settings.subscriber,
+            verifier,
+            Ed25519Signer::new(config.server_kid.clone(), signer.clone()),
+        )?);
+        if let Some(url) = settings.wakeup_url {
+            accounting::start_wakeups(subscriber.clone(), &url, settings.wakeup_ca_pem)?;
+        }
+        export = accounting_router(subscriber);
+    }
     let host = LedgerHost {
         store,
         context: ObservationContext {
@@ -91,6 +115,6 @@ async fn main() -> Result<(), Box<dyn Error>> {
     };
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     println!("{}", listener.local_addr()?);
-    axum::serve(listener, router(host)).await?;
+    axum::serve(listener, router(host).merge(export)).await?;
     Ok(())
 }

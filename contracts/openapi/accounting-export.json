@@ -1,0 +1,615 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Billium accounting export",
+    "version": "1",
+    "description": "GET signs the GetContext with target equal to the exact path and query including escaping. POST signs the Ack object. Verify response signatures over the complete JCS response or the decoded archive manifest. Bind all scope fields to the provisioned grant. Periodic pull is independent of wakeup delivery."
+  },
+  "paths": {
+    "/billium/v1/sellers/{sellerRef}/accounting/facts": {
+      "get": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterCursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "description": "Decimal BIGINT up to 9223372036854775807."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded exclusive-after page. Empty pages retain afterCursor.",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/accounting/facts.jcs.ndjson": {
+      "get": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterCursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "description": "Decimal BIGINT up to 9223372036854775807."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Canonical fact per line, LF terminated, UTF-8. Decode the manifest, verify its Ed25519(JCS) signature and compare its sha256 with the exact file bytes.",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              },
+              "X-Billium-Manifest": {
+                "description": "Unpadded base64url of the canonical Manifest object.",
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/x-ndjson": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/accounting/cursors/ack": {
+      "post": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sellerRef",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed subscriber watermark",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ack"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/aifina/facts": {
+      "get": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "afterCursor",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "pattern": "^(0|[1-9][0-9]{0,18})$",
+              "description": "Decimal BIGINT up to 9223372036854775807."
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 100
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bounded exclusive-after page. Empty pages retain afterCursor.",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Page"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        }
+      }
+    },
+    "/api/v1/aifina/cursors/ack": {
+      "post": {
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Committed subscriber watermark",
+            "headers": {
+              "X-Axioma-Wire-Signature": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            },
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Receipt"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem details"
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Ack"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "webhooks": {
+    "wakeup": {
+      "post": {
+        "description": "Producer POSTs to /api/v1/seams/finbridge/wakeup on the configured consumer.",
+        "parameters": [
+          {
+            "name": "X-Axioma-Wire-Signature",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/Wakeup"
+              }
+            }
+          }
+        },
+        "responses": {
+          "2XX": {
+            "description": "Hint received"
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "schemas": {
+      "GetContext": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "method",
+          "target"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.request.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "method": {
+            "const": "GET"
+          },
+          "target": {
+            "type": "string"
+          }
+        }
+      },
+      "Page": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "afterCursor",
+          "throughCursor",
+          "limit",
+          "count",
+          "facts"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.page.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "afterCursor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          },
+          "throughCursor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "facts": {
+            "type": "array",
+            "maxItems": 100,
+            "items": {
+              "$ref": "../reference/billium/specs/versions/0.3.0/schema/accounting/fact.v1.json"
+            }
+          }
+        }
+      },
+      "Ack": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "ackedCursorSeq"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.ack.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "ackedCursorSeq": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          }
+        }
+      },
+      "Receipt": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "ackedCursorSeq"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.ack_receipt.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "ackedCursorSeq": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          }
+        }
+      },
+      "Manifest": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "afterCursor",
+          "throughCursor",
+          "limit",
+          "count",
+          "sha256"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.archive.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "afterCursor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          },
+          "throughCursor": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100
+          },
+          "sha256": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      },
+      "Wakeup": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "tenantRef",
+          "installationRef",
+          "sellerRef",
+          "environment",
+          "subscriberRef",
+          "cursorSeq"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.accounting.wakeup.v1"
+          },
+          "tenantRef": {
+            "type": "string"
+          },
+          "installationRef": {
+            "type": "string"
+          },
+          "sellerRef": {
+            "type": "string"
+          },
+          "environment": {
+            "type": "string"
+          },
+          "subscriberRef": {
+            "type": "string"
+          },
+          "cursorSeq": {
+            "type": "string",
+            "pattern": "^(0|[1-9][0-9]{0,18})$",
+            "description": "Decimal BIGINT up to 9223372036854775807."
+          }
+        }
+      }
+    }
+  }
+}

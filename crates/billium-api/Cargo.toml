@@ -9,6 +9,9 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+base64.workspace = true
+sha2.workspace = true
+billium-finbridge = { path = "../billium-finbridge" }
 axum.workspace = true
 billium-core = { path = "../billium-core" }
 billium-documents = { path = "../billium-documents" }
@@ -24,6 +27,7 @@ jiff.workspace = true
 getrandom = "0.4"
 
 [dev-dependencies]
+billium-testkit = { path = "../billium-testkit" }
 ed25519-dalek.workspace = true
 sqlx.workspace = true
 tokio = { workspace = true, features = ["macros","rt"] }

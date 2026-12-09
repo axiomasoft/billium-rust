@@ -9,6 +9,7 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+reqwest.workspace = true
 axum.workspace = true
 billium-api = { path = "../billium-api" }
 billium-core = { path = "../billium-core" }
@@ -24,5 +25,4 @@ tokio = { workspace = true, features = ["macros","rt-multi-thread","net"] }
 
 [dev-dependencies]
 billium-testkit = { path = "../billium-testkit" }
-reqwest.workspace = true
 tempfile = "3"

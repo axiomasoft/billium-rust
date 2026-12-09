@@ -8,6 +8,7 @@ mod ports;
 
 pub use adapters::FactProjector;
 pub use application::ProjectedFact;
+pub use domain::export::{AckFacts, FactPage, FactWatermark, ReadFacts};
 pub use domain::{FactError, FactType};
 
 #[cfg(test)]

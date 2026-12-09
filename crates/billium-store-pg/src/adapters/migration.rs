@@ -153,6 +153,11 @@ pub async fn migrate_platform(
             "immutable accounting facts",
             include_str!("../../../../migrations/finbridge/0026_accounting_facts.sql"),
         ),
+        (
+            28,
+            "accounting subscriber acknowledgments",
+            include_str!("../../../../migrations/finbridge/0028_accounting_ack.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
