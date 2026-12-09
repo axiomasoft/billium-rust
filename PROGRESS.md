@@ -34,7 +34,7 @@
 | P5.1b | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [DONE] | [PASS-1: CORE] | `8a1eb2e6a4a5` |
 | P5.2a | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [DONE] | [PASS-1: CORE] | `45870df1360d` |
 | P5.2b | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [DONE] | [PASS-1: CORE] | `e8233b32466f` |
-| P5.3 | [P5.3 Фискальные intent, подтверждение и коррекция](plan/phases/phase-05-execution/P5.3-fiscal.md) | GA | [PENDING] | — | — |
+| P5.3 | [P5.3 Фискальные intent, подтверждение и коррекция](plan/phases/phase-05-execution/P5.3-fiscal.md) | GA | [DONE] | [PASS-1: CORE] | `fad51fa7c3eb` |
 | P5.4a | [P5.4 Согласия, расписание взыскания и вмешательство](plan/phases/phase-05-execution/P5.4-collection.md) | GA | [DONE] | [PASS-1: CORE] | `e44cf9491696` |
 | P5.4b | [P5.4 Согласия, расписание взыскания и вмешательство](plan/phases/phase-05-execution/P5.4-collection.md) | GA | [DONE] | [PASS-1: CORE] | `c45b19492094` |
 | P6.1a | [P6.1 Десять фактов и три дайджеста](plan/phases/phase-06-finbridge/P6.1-accounting-facts.md) | GA | [DONE] | [PASS-1: CORE] | `887d00e7380f` |
