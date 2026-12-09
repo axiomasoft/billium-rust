@@ -1,0 +1,1750 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Billium ledger-only HTTP profile",
+    "version": "1",
+    "description": "Signed ledger-only profile of Billium server-api-v1 at a3910f4. Receipt absence requires a completeness certificate. The pilot returns lookup unavailable when it cannot establish absence."
+  },
+  "paths": {
+    "/billium/live": {
+      "get": {
+        "operationId": "health.live",
+        "x-billium-auth-action": "health.live",
+        "x-billium-request-schema": null,
+        "x-billium-result-schema": null,
+        "x-billium-statuses": [
+          200
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success"
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/ready": {
+      "get": {
+        "operationId": "health.ready",
+        "x-billium-auth-action": "health.ready",
+        "x-billium-request-schema": null,
+        "x-billium-result-schema": null,
+        "x-billium-statuses": [
+          200,
+          503
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success"
+          },
+          "503": {
+            "description": "success"
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/v1/capabilities": {
+      "get": {
+        "operationId": "capabilities.read",
+        "x-billium-auth-action": "capabilities.read",
+        "x-billium-request-schema": null,
+        "x-billium-result-schema": "billium.capabilities.v1",
+        "x-billium-statuses": [
+          200
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/capabilities.capabilities.v1"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/v1/capabilities/v2": {
+      "get": {
+        "operationId": "capabilities.read.v2",
+        "x-billium-auth-action": "capabilities.read",
+        "x-billium-request-schema": null,
+        "x-billium-result-schema": "billium.capabilities.v2",
+        "x-billium-statuses": [
+          200
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/capabilities.capabilities.v2"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/observations": {
+      "post": {
+        "operationId": "payment.observe",
+        "x-billium-auth-action": "payment.observe",
+        "x-billium-request-schema": "payment.observation.v1",
+        "x-billium-result-schema": "ledger.allocation_receipt.v1",
+        "x-billium-statuses": [
+          200,
+          202
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ledger.allocation-receipt.v1"
+                }
+              }
+            }
+          },
+          "202": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ledger.observation-custody.v1"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sellerRef"
+          }
+        ],
+        "x-billium-custody-schema": "ledger.observation_custody.v1",
+        "x-http-21": {
+          "id": "HTTP-21",
+          "authority": "principal-derived SourceAuthorityGrant",
+          "bodyDerivedAuthority": false,
+          "impersonation": {
+            "status": 403,
+            "code": "billium.auth.denied",
+            "receipt": "none",
+            "inboxRows": 0,
+            "existenceLeak": false
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/payment.observation.v1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/queries": {
+      "post": {
+        "operationId": "ledger.query",
+        "x-billium-auth-action": "ledger.query",
+        "x-billium-request-schema": "billium.query.v1",
+        "x-billium-result-schema": null,
+        "x-billium-statuses": [
+          200
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/query.payment-status.v1"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sellerRef"
+          }
+        ],
+        "x-billium-result-schemas": {
+          "paymentStatus": "ledger.payment_status.v1"
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/query.query.v1"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/receipts/find": {
+      "post": {
+        "operationId": "receipt.find",
+        "x-billium-auth-action": "receipt.find",
+        "x-billium-request-schema": "receipt.find.v1",
+        "x-billium-result-schema": "receipt.find.v1",
+        "x-billium-statuses": [
+          200
+        ],
+        "x-billium-idempotency-header": false,
+        "responses": {
+          "200": {
+            "description": "success",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/receipt.find.v1.response"
+                }
+              }
+            }
+          },
+          "default": {
+            "description": "Billium problem response",
+            "content": {
+              "application/problem+json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "status",
+                    "code",
+                    "retryable",
+                    "sameKey",
+                    "receipt"
+                  ]
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/sellerRef"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/receipt.find.v1.request"
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "sellerRef": {
+        "name": "sellerRef",
+        "in": "path",
+        "required": true,
+        "schema": {
+          "type": "string",
+          "minLength": 1
+        },
+        "description": "Selector. Compared with the authenticated context and the body."
+      }
+    },
+    "securitySchemes": {
+      "wireSignature": {
+        "type": "apiKey",
+        "in": "header",
+        "name": "X-Axioma-Wire-Signature",
+        "description": "Ed25519(JCS) over the POST envelope or {\"method\":\"GET\",\"path\":<request path>} for GET. JSON responses use the server key."
+      }
+    },
+    "schemas": {
+      "capabilities.capabilities.v1": {
+        "title": "Описание поддержанной семантики установки",
+        "type": "object",
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "specRevision",
+          "specHash",
+          "serverApiVersion",
+          "acceptedCommandSchemas",
+          "producedResponseSchemas",
+          "eventSchemas",
+          "enabledModules",
+          "moduleApiVersions",
+          "features",
+          "effects",
+          "limits",
+          "lookupCompletenessPolicyRef",
+          "catalogs",
+          "selectionMode",
+          "digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.capabilities.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "specRevision": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}$"
+          },
+          "specHash": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          },
+          "serverApiVersion": {
+            "const": "1"
+          },
+          "acceptedCommandSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "producedResponseSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "eventSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "enabledModules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "module",
+                "apiVersion"
+              ],
+              "properties": {
+                "module": {
+                  "$ref": "#/components/schemas/common.defs.ref"
+                },
+                "apiVersion": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "moduleApiVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "charge",
+              "refund",
+              "find",
+              "receipt",
+              "document",
+              "execution"
+            ],
+            "properties": {
+              "charge": {
+                "type": "boolean"
+              },
+              "refund": {
+                "type": "boolean"
+              },
+              "find": {
+                "type": "boolean"
+              },
+              "receipt": {
+                "type": "boolean"
+              },
+              "document": {
+                "type": "boolean"
+              },
+              "execution": {
+                "type": "boolean"
+              }
+            }
+          },
+          "effects": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sale",
+              "authorize",
+              "capture",
+              "voidAuthorization",
+              "cancel"
+            ],
+            "properties": {
+              "sale": {
+                "type": "boolean"
+              },
+              "authorize": {
+                "type": "boolean"
+              },
+              "capture": {
+                "type": "boolean"
+              },
+              "voidAuthorization": {
+                "type": "boolean"
+              },
+              "cancel": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "maxBodyBytes",
+              "maxDepth"
+            ],
+            "properties": {
+              "maxBodyBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "maxDepth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "lookupCompletenessPolicyRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "eventContractRevision",
+                "envelopeSchema",
+                "eventTypes"
+              ],
+              "properties": {
+                "eventContractRevision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "envelopeSchema": {
+                  "$ref": "#/components/schemas/common.defs.envelopeName"
+                },
+                "eventTypes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "selectionMode": {
+            "const": "explicit"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        }
+      },
+      "common.defs.ref": {
+        "description": "Непрозрачный стабильный идентификатор.",
+        "type": "string",
+        "minLength": 1
+      },
+      "common.defs.digest": {
+        "description": "SHA-256 канонической формы RFC 8785 с префиксом алгоритма.",
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      },
+      "common.defs.envelopeName": {
+        "description": "Имя и major-версия envelope, включая составное имя.",
+        "type": "string",
+        "pattern": "^[a-z][a-z_]*(?:\\.[a-z][a-z_]*)+\\.v[1-9][0-9]*$"
+      },
+      "capabilities.capabilities.v2": {
+        "title": "Negotiated capabilities of a Billium installation (2026-12)",
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "specRevision",
+          "specHash",
+          "supportedSpecRevisions",
+          "supportedUnits",
+          "usageIngressSchemas",
+          "ratingStrategyVersions",
+          "serverApiVersion",
+          "acceptedCommandSchemas",
+          "producedResponseSchemas",
+          "eventSchemas",
+          "enabledModules",
+          "moduleApiVersions",
+          "features",
+          "effects",
+          "limits",
+          "lookupCompletenessPolicyRef",
+          "catalogs",
+          "selectionMode",
+          "digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.capabilities.v2"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "specRevision": {
+            "type": "string",
+            "pattern": "^[0-9]{4}-[0-9]{2}$"
+          },
+          "specHash": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          },
+          "supportedSpecRevisions": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "revision",
+                "specHash"
+              ],
+              "properties": {
+                "revision": {
+                  "type": "string",
+                  "pattern": "^[0-9]{4}-[0-9]{2}$"
+                },
+                "specHash": {
+                  "$ref": "#/components/schemas/common.defs.digest"
+                }
+              }
+            }
+          },
+          "supportedUnits": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.p4Unit"
+            }
+          },
+          "usageIngressSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "ratingStrategyVersions": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "pattern": "^[a-z_]+@[1-9][0-9]*$"
+            }
+          },
+          "serverApiVersion": {
+            "const": "1"
+          },
+          "acceptedCommandSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "producedResponseSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "eventSchemas": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/common.defs.envelopeName"
+            }
+          },
+          "enabledModules": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "module",
+                "apiVersion"
+              ],
+              "properties": {
+                "module": {
+                  "$ref": "#/components/schemas/common.defs.ref"
+                },
+                "apiVersion": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            }
+          },
+          "moduleApiVersions": {
+            "type": "object",
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "features": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "charge",
+              "refund",
+              "find",
+              "receipt",
+              "document",
+              "execution"
+            ],
+            "properties": {
+              "charge": {
+                "type": "boolean"
+              },
+              "refund": {
+                "type": "boolean"
+              },
+              "find": {
+                "type": "boolean"
+              },
+              "receipt": {
+                "type": "boolean"
+              },
+              "document": {
+                "type": "boolean"
+              },
+              "execution": {
+                "type": "boolean"
+              }
+            }
+          },
+          "effects": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "sale",
+              "authorize",
+              "capture",
+              "voidAuthorization",
+              "cancel"
+            ],
+            "properties": {
+              "sale": {
+                "type": "boolean"
+              },
+              "authorize": {
+                "type": "boolean"
+              },
+              "capture": {
+                "type": "boolean"
+              },
+              "voidAuthorization": {
+                "type": "boolean"
+              },
+              "cancel": {
+                "type": "boolean"
+              }
+            }
+          },
+          "limits": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "maxBodyBytes",
+              "maxDepth"
+            ],
+            "properties": {
+              "maxBodyBytes": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              },
+              "maxDepth": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 9007199254740991
+              }
+            }
+          },
+          "lookupCompletenessPolicyRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "catalogs": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": [
+                "eventContractRevision",
+                "envelopeSchema",
+                "eventTypes"
+              ],
+              "properties": {
+                "eventContractRevision": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "envelopeSchema": {
+                  "$ref": "#/components/schemas/common.defs.envelopeName"
+                },
+                "eventTypes": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1
+                  }
+                }
+              }
+            }
+          },
+          "selectionMode": {
+            "const": "explicit"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        }
+      },
+      "common.defs.p4Unit": {
+        "enum": [
+          "call",
+          "seat",
+          "byte",
+          "member",
+          "second",
+          "event",
+          "token",
+          "credit"
+        ]
+      },
+      "payment.observation.v1": {
+        "title": "Денежное наблюдение операции",
+        "type": "object",
+        "required": [
+          "schema",
+          "eventId",
+          "contentDigest",
+          "sourceAuthority",
+          "sourceLineage",
+          "partitionRef",
+          "sourceSequence",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "operationRef",
+          "operationKind",
+          "businessIntentRef",
+          "operationRevision",
+          "state",
+          "currency",
+          "requested",
+          "authorizedTotal",
+          "capturedTotal",
+          "refundedTotal",
+          "providerAccountRef",
+          "evidenceRef",
+          "observedAt",
+          "recordedAt"
+        ],
+        "properties": {
+          "schema": {
+            "const": "payment.observation.v1"
+          },
+          "eventId": {
+            "$ref": "#/components/schemas/common.defs.ulid"
+          },
+          "contentDigest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          },
+          "sourceAuthority": {
+            "$ref": "#/components/schemas/common.defs.sourceAuthority"
+          },
+          "sourceLineage": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "partitionRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sourceSequence": {
+            "$ref": "#/components/schemas/common.defs.counter"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "operationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "operationKind": {
+            "$ref": "#/components/schemas/common.defs.operationKind"
+          },
+          "originalPaymentRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "businessIntentRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "operationRevision": {
+            "$ref": "#/components/schemas/common.defs.counter"
+          },
+          "state": {
+            "$ref": "#/components/schemas/common.defs.operationStatus"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/common.defs.currencyCode"
+          },
+          "requested": {
+            "$ref": "#/components/schemas/common.money-wire.positive"
+          },
+          "authorizedTotal": {
+            "$ref": "#/components/schemas/common.money-wire.nonNegative"
+          },
+          "capturedTotal": {
+            "$ref": "#/components/schemas/common.money-wire.nonNegative"
+          },
+          "refundedTotal": {
+            "$ref": "#/components/schemas/common.money-wire.nonNegative"
+          },
+          "providerAccountRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "providerOperationId": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "evidenceRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "observedAt": {
+            "$ref": "#/components/schemas/common.defs.timestamp"
+          },
+          "recordedAt": {
+            "$ref": "#/components/schemas/common.defs.timestamp"
+          },
+          "discrepancy": {
+            "type": "object",
+            "required": [
+              "discrepancyRef",
+              "kind",
+              "revision"
+            ],
+            "properties": {
+              "discrepancyRef": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "kind": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "revision": {
+                "$ref": "#/components/schemas/common.defs.counter"
+              },
+              "acceptedTotals": {
+                "type": "object",
+                "additionalProperties": {
+                  "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                }
+              },
+              "verifiedExternalFacts": {
+                "type": "array",
+                "items": {
+                  "type": "object"
+                }
+              },
+              "resolution": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "operationKind": {
+              "const": "refund"
+            }
+          },
+          "required": [
+            "operationKind"
+          ]
+        },
+        "then": {
+          "required": [
+            "originalPaymentRef"
+          ]
+        }
+      },
+      "common.defs.ulid": {
+        "description": "ULID в Crockford base32.",
+        "type": "string",
+        "pattern": "^[0-9A-HJKMNP-TV-Z]{26}$"
+      },
+      "common.defs.sourceAuthority": {
+        "description": "Исполнитель-источник денежного наблюдения.",
+        "enum": [
+          "embedded-commerz",
+          "remote-billium",
+          "standalone-billium"
+        ]
+      },
+      "common.defs.counter": {
+        "description": "Неотрицательное целое в точном диапазоне IEEE 754 double.",
+        "type": "integer",
+        "minimum": 0,
+        "maximum": 9007199254740991
+      },
+      "common.defs.operationKind": {
+        "description": "Вид денежной операции.",
+        "enum": [
+          "charge",
+          "refund"
+        ]
+      },
+      "common.defs.operationStatus": {
+        "description": "Статус денежной операции.",
+        "enum": [
+          "accepted-unknown",
+          "pending",
+          "succeeded",
+          "failed-terminal",
+          "cancelled"
+        ]
+      },
+      "common.defs.currencyCode": {
+        "description": "Буквенный код ISO 4217.",
+        "type": "string",
+        "pattern": "^[A-Z]{3}$"
+      },
+      "common.money-wire.positive": {
+        "description": "MoneyWire с суммой больше нуля.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/common.money-wire"
+          }
+        ],
+        "properties": {
+          "amount": {
+            "not": {
+              "pattern": "^(-|0(\\.0+)?$)"
+            }
+          }
+        }
+      },
+      "common.money-wire": {
+        "title": "MoneyWire",
+        "description": "Сумма в major units строкой и код валюты ISO 4217; число знаков проверяет codec по currencies.json.",
+        "type": "object",
+        "required": [
+          "amount",
+          "currency"
+        ],
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^-?(0|[1-9][0-9]*)(\\.[0-9]+)?$"
+          },
+          "currency": {
+            "$ref": "#/components/schemas/common.defs.currencyCode"
+          }
+        },
+        "additionalProperties": false
+      },
+      "common.money-wire.nonNegative": {
+        "description": "MoneyWire с суммой не меньше нуля.",
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/common.money-wire"
+          }
+        ],
+        "properties": {
+          "amount": {
+            "not": {
+              "pattern": "^-"
+            }
+          }
+        }
+      },
+      "common.defs.timestamp": {
+        "description": "Момент времени RFC 3339 в UTC.",
+        "type": "string",
+        "pattern": "^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}:[0-9]{2}(\\.[0-9]{1,9})?Z$"
+      },
+      "ledger.allocation-receipt.v1": {
+        "title": "AllocationReceipt",
+        "type": "object",
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "receiptRef",
+          "kind",
+          "replayed",
+          "body",
+          "digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "ledger.allocation_receipt.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "receiptRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "kind": {
+            "type": "string",
+            "minLength": 1
+          },
+          "replayed": {
+            "type": "boolean"
+          },
+          "body": {
+            "type": "object"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        }
+      },
+      "ledger.observation-custody.v1": {
+        "title": "Именованный статус custody наблюдения",
+        "type": "object",
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "custodyStatus",
+          "code",
+          "receipt",
+          "digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "ledger.observation_custody.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "custodyStatus": {
+            "$ref": "#/components/schemas/common.defs.custodyStatus"
+          },
+          "code": {
+            "const": "billium.observation.parked"
+          },
+          "receipt": {
+            "const": "none"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        }
+      },
+      "common.defs.custodyStatus": {
+        "description": "Именованный статус custody наблюдения до бизнес-receipt.",
+        "enum": [
+          "parked_gap",
+          "parked_dependency"
+        ]
+      },
+      "query.query.v1": {
+        "title": "Запрос чтения",
+        "type": "object",
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "query",
+          "selector"
+        ],
+        "properties": {
+          "schema": {
+            "const": "billium.query.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "query": {
+            "const": "paymentStatus"
+          },
+          "asOf": {
+            "$ref": "#/components/schemas/common.defs.timestamp"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 1000
+          },
+          "cursor": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "selector": {
+            "type": "object",
+            "required": [
+              "paymentRef"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "paymentRef": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "sourceAuthority": {
+                "$ref": "#/components/schemas/common.defs.sourceAuthority"
+              }
+            }
+          }
+        },
+        "additionalProperties": false,
+        "if": {
+          "properties": {
+            "query": {
+              "const": "dueObligations"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "asOf",
+            "limit"
+          ],
+          "properties": {
+            "selector": {
+              "required": [
+                "billingAccountRef"
+              ]
+            }
+          }
+        },
+        "else": {
+          "not": {
+            "anyOf": [
+              {
+                "required": [
+                  "asOf"
+                ]
+              },
+              {
+                "required": [
+                  "limit"
+                ]
+              },
+              {
+                "required": [
+                  "cursor"
+                ]
+              }
+            ]
+          }
+        }
+      },
+      "common.defs.queryKind": {
+        "description": "Вид запроса чтения.",
+        "enum": [
+          "paymentStatus",
+          "obligation",
+          "invoice",
+          "allocationByOperation",
+          "refundAuthorization",
+          "readRender",
+          "dueObligations"
+        ]
+      },
+      "query.payment-status.v1": {
+        "title": "PaymentStatus",
+        "type": "object",
+        "properties": {
+          "schema": {
+            "const": "ledger.payment_status.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "result": {
+            "type": "object",
+            "properties": {
+              "paymentRef": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "sourceAuthority": {
+                "$ref": "#/components/schemas/common.defs.sourceAuthority"
+              },
+              "providerAccountRef": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "billingAccountRef": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "applied": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "$ref": "#/components/schemas/common.defs.counter"
+                  },
+                  "state": {
+                    "$ref": "#/components/schemas/common.defs.operationStatus"
+                  },
+                  "requested": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "authorizedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "capturedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "refundedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "allocated": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "unallocated": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "state",
+                  "requested",
+                  "authorizedTotal",
+                  "capturedTotal",
+                  "refundedTotal",
+                  "allocated",
+                  "unallocated"
+                ]
+              },
+              "observed": {
+                "type": "object",
+                "properties": {
+                  "revision": {
+                    "$ref": "#/components/schemas/common.defs.counter"
+                  },
+                  "authorizedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "capturedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "refundedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "voidedTotal": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "evidenceRefs": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/common.defs.ref"
+                    }
+                  },
+                  "observedAt": {
+                    "$ref": "#/components/schemas/common.defs.timestamp"
+                  }
+                },
+                "required": [
+                  "revision",
+                  "authorizedTotal",
+                  "capturedTotal",
+                  "refundedTotal",
+                  "voidedTotal",
+                  "evidenceRefs",
+                  "observedAt"
+                ]
+              },
+              "financialHold": {
+                "type": "object",
+                "properties": {
+                  "active": {
+                    "type": "boolean"
+                  },
+                  "reasonCodes": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/common.defs.ref"
+                    }
+                  },
+                  "discrepancyRefs": {
+                    "type": "array",
+                    "items": {
+                      "$ref": "#/components/schemas/common.defs.ref"
+                    }
+                  }
+                },
+                "required": [
+                  "active",
+                  "reasonCodes",
+                  "discrepancyRefs"
+                ]
+              },
+              "exposure": {
+                "type": "object",
+                "properties": {
+                  "currency": {
+                    "$ref": "#/components/schemas/common.defs.currencyCode"
+                  },
+                  "overCaptured": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  },
+                  "overRefunded": {
+                    "$ref": "#/components/schemas/common.money-wire.nonNegative"
+                  }
+                },
+                "required": [
+                  "currency",
+                  "overCaptured",
+                  "overRefunded"
+                ]
+              },
+              "spendable": {
+                "$ref": "#/components/schemas/common.money-wire.nonNegative"
+              },
+              "projectionStatus": {
+                "$ref": "#/components/schemas/common.defs.projectionStatus"
+              },
+              "pendingAllocationReason": {
+                "$ref": "#/components/schemas/common.defs.ref"
+              },
+              "bootstrap": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/common.defs.bootstrapStatus"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              },
+              "reconciliation": {
+                "type": "object",
+                "properties": {
+                  "status": {
+                    "$ref": "#/components/schemas/common.defs.reconciliationStatus"
+                  },
+                  "lastCompletedAt": {
+                    "$ref": "#/components/schemas/common.defs.timestamp"
+                  },
+                  "completenessCursor": {
+                    "$ref": "#/components/schemas/common.defs.ref"
+                  }
+                },
+                "required": [
+                  "status"
+                ]
+              }
+            },
+            "required": [
+              "paymentRef",
+              "sourceAuthority",
+              "providerAccountRef",
+              "observed",
+              "financialHold",
+              "exposure",
+              "spendable",
+              "projectionStatus",
+              "bootstrap",
+              "reconciliation"
+            ],
+            "allOf": [
+              {
+                "type": "object"
+              },
+              {
+                "if": {
+                  "properties": {
+                    "projectionStatus": {
+                      "const": "current"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "applied",
+                    "billingAccountRef"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "projectionStatus": {
+                      "const": "allocation_pending"
+                    }
+                  }
+                },
+                "then": {
+                  "required": [
+                    "pendingAllocationReason"
+                  ]
+                }
+              },
+              {
+                "if": {
+                  "properties": {
+                    "financialHold": {
+                      "properties": {
+                        "active": {
+                          "const": true
+                        }
+                      }
+                    }
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "spendable": {
+                      "properties": {
+                        "amount": {
+                          "pattern": "^0(\\.0+)?$"
+                        }
+                      }
+                    }
+                  }
+                }
+              },
+              {
+                "if": {
+                  "not": {
+                    "required": [
+                      "applied"
+                    ]
+                  }
+                },
+                "then": {
+                  "properties": {
+                    "spendable": {
+                      "properties": {
+                        "amount": {
+                          "pattern": "^0(\\.0+)?$"
+                        }
+                      }
+                    }
+                  }
+                }
+              }
+            ]
+          }
+        },
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "result"
+        ]
+      },
+      "common.defs.projectionStatus": {
+        "enum": [
+          "current",
+          "allocation_pending",
+          "held_discrepancy",
+          "recovery_required"
+        ]
+      },
+      "common.defs.bootstrapStatus": {
+        "enum": [
+          "not_started",
+          "loading",
+          "verified",
+          "applying",
+          "ready",
+          "adopted",
+          "failed"
+        ]
+      },
+      "common.defs.reconciliationStatus": {
+        "enum": [
+          "not_started",
+          "pending",
+          "consistent",
+          "discrepancy"
+        ]
+      },
+      "receipt.find.v1.request": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "receiptRef"
+        ],
+        "properties": {
+          "schema": {
+            "const": "receipt.find.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "receiptRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        }
+      },
+      "receipt.find.v1.response": {
+        "type": "object",
+        "required": [
+          "schema",
+          "installationRef",
+          "environment",
+          "sellerRef",
+          "receiptRef",
+          "status",
+          "digest"
+        ],
+        "properties": {
+          "schema": {
+            "const": "receipt.find.v1"
+          },
+          "installationRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "environment": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "sellerRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "receiptRef": {
+            "$ref": "#/components/schemas/common.defs.ref"
+          },
+          "status": {
+            "$ref": "#/components/schemas/common.defs.receiptFindStatus"
+          },
+          "receiptSchema": {
+            "$ref": "#/components/schemas/common.defs.envelopeName"
+          },
+          "body": {
+            "type": "object"
+          },
+          "absenceCertificate": {
+            "type": "object"
+          },
+          "digest": {
+            "$ref": "#/components/schemas/common.defs.digest"
+          }
+        },
+        "if": {
+          "properties": {
+            "status": {
+              "const": "absent"
+            }
+          }
+        },
+        "then": {
+          "required": [
+            "absenceCertificate"
+          ]
+        },
+        "else": {
+          "required": [
+            "receiptSchema",
+            "body"
+          ]
+        }
+      },
+      "common.defs.receiptFindStatus": {
+        "description": "Результат поиска сохранённого receipt.",
+        "enum": [
+          "found",
+          "absent"
+        ]
+      }
+    }
+  },
+  "security": [
+    {
+      "wireSignature": []
+    }
+  ]
+}

@@ -1,0 +1,154 @@
+//! | Donor Billium a3910f4 | Ledger-only HTTP parity |
+//! |---|---|
+//! | HTTP-21, BC-ENV-21 apply-gap-parked-then-drained (first delivery) | Signed source intake, confirmed RUB totals and stored receipt recovery through the standalone binary. |
+use billium_core::scan_json_strict;
+use billium_store_pg::TenantScope;
+use billium_testkit::TestPg19;
+use billium_wire::{Ed25519Signer, Ed25519Verifier, WIRE_SIGNATURE_HEADER, sign_json, verify_json};
+use ed25519_dalek::SigningKey;
+use serde_json::{Value, json};
+use std::{
+    collections::HashMap,
+    error::Error,
+    io::{BufRead, BufReader},
+    process::{Child, Command, Stdio},
+    time::{Duration, Instant},
+};
+#[path = "../../billium-store-pg/tests/support/active_session.rs"]
+mod active_session;
+#[path = "../../billium-store-pg/tests/support/mod.rs"]
+mod support;
+
+struct Server(Child);
+impl Drop for Server {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[tokio::test]
+async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> {
+    let pg = TestPg19::shared()?;
+    let fixture = support::Fixture::install(pg).await?;
+    let (_, store) = fixture.connect().await?;
+    let scope = TenantScope::new(support::TENANT, "inst-test", "seller-a", "test")?;
+    active_session::install_active_session(pg, &store, &scope).await?;
+    let start = Instant::now();
+    let client_key = SigningKey::from_bytes(&[11; 32]);
+    let server_key = SigningKey::from_bytes(&[23; 32]);
+    let config = json!({"listen":"127.0.0.1:0","schema":"billing_test","tenant":support::TENANT,
+        "installation":"inst-test","seller":"seller-a","environment":"test","client_kid":"client",
+        "client_key":hex::encode(client_key.verifying_key().as_bytes()),"server_kid":"server",
+        "source":"embedded-commerz","lineage":"L1","partition":"part-1","owner_session_ref":"owner-1",
+        "deployment_generation":1,"attachment_generation":1,"authority_epoch":1,"epoch":1,
+        "certificate":"certificate:1","expires_at":"2099-12-01T00:00:00Z"});
+    let file = tempfile::NamedTempFile::new()?;
+    std::fs::write(file.path(), config.to_string())?;
+    let mut url = reqwest::Url::parse(&pg.admin_url())?;
+    url.set_username("billium_app")
+        .map_err(|_| "invalid PG URL")?;
+    url.set_password(Some("fixture"))
+        .map_err(|_| "invalid PG URL")?;
+    let mut server = Server(
+        Command::new(env!("CARGO_BIN_EXE_billium-server"))
+            .env("DATABASE_URL", url.as_str())
+            .env("BILLIUM_HOST_CONFIG", file.path())
+            .env("BILLIUM_SIGNING_SEED", hex::encode(server_key.to_bytes()))
+            .stdout(Stdio::piped())
+            .spawn()?,
+    );
+    let mut addr = String::new();
+    BufReader::new(server.0.stdout.take().ok_or("missing listener address")?)
+        .read_line(&mut addr)?;
+    let origin = format!("http://{}", addr.trim());
+    let signer = Ed25519Signer::new("client".into(), client_key);
+    let verifier = Ed25519Verifier::new(HashMap::from([(
+        "server".into(),
+        server_key.verifying_key(),
+    )]));
+    let http = reqwest::Client::builder()
+        .timeout(Duration::from_secs(3))
+        .build()?;
+    let call = |path: String, body: Option<Value>| {
+        let (http, signer, verifier, origin) = (&http, &signer, &verifier, &origin);
+        async move {
+            let input = body
+                .clone()
+                .unwrap_or_else(|| json!({"method":"GET","path":path}))
+                .to_string();
+            let url = format!("{origin}{path}");
+            let request = if body.is_some() {
+                http.post(url)
+                    .header("content-type", "application/json")
+                    .body(input.clone())
+            } else {
+                http.get(url)
+            };
+            let response = request
+                .header(WIRE_SIGNATURE_HEADER, sign_json(signer, input.as_bytes())?)
+                .send()
+                .await?;
+            let status = response.status();
+            let sig = response.headers()[WIRE_SIGNATURE_HEADER]
+                .to_str()?
+                .to_owned();
+            let bytes = response.bytes().await?;
+            let (_, doc) = verify_json(verifier, &sig, &bytes)?;
+            assert_eq!(doc.canonical_bytes()?.as_slice(), bytes.as_ref());
+            let v: Value = doc.decode()?;
+            if let Some(digest) = v.get("digest") {
+                assert_eq!(
+                    digest,
+                    &scan_json_strict(&bytes)?.envelope_digest("digest")?
+                );
+            }
+            Ok::<_, Box<dyn Error>>((status.as_u16(), v))
+        }
+    };
+    let (status, caps) = call("/billium/v1/capabilities".into(), None).await?;
+    assert_eq!((status, &caps["features"]["receipt"]), (200, &json!(true)));
+    let observation: Value = serde_json::from_str(
+        include_str!("../../billium-store-pg/tests/fixtures/apply-gap-parked-then-drained.jsonl")
+            .lines()
+            .next()
+            .ok_or("missing fixture")?,
+    )?;
+    let path = |action: &str| format!("/billium/v1/sellers/seller-a/{action}");
+    let (denied, problem) = call(
+        path("observations").replace("seller-a", "seller-b"),
+        Some(observation.clone()),
+    )
+    .await?;
+    assert_eq!(
+        (denied, &problem["code"]),
+        (403, &json!("billium.auth.denied"))
+    );
+    let (status, receipt) = call(path("observations"), Some(observation)).await?;
+    assert_eq!(status, 200, "{receipt}");
+    let reference = "observation:embedded-commerz:op-1#1";
+    assert_eq!(receipt["receiptRef"], reference);
+    assert_eq!(receipt["replayed"], false);
+    let request = |schema: &str| json!({"schema":schema,"sellerRef":"seller-a","environment":"test","installationRef":"inst-test"});
+    let mut q = request("billium.query.v1");
+    q["query"] = json!("paymentStatus");
+    q["selector"] = json!({"paymentRef":"op-1"});
+    let (status, projection) = call(path("queries"), Some(q)).await?;
+    assert_eq!(status, 200, "{projection}");
+    let applied = &projection["result"]["applied"];
+    for (field, amount) in [
+        ("requested", "100.00"),
+        ("authorizedTotal", "100.00"),
+        ("capturedTotal", "10.00"),
+        ("refundedTotal", "0.00"),
+    ] {
+        assert_eq!(applied[field], json!({"currency":"RUB","amount":amount}));
+    }
+    let mut q = request("receipt.find.v1");
+    q["receiptRef"] = json!(reference);
+    let (status, found) = call(path("receipts/find"), Some(q)).await?;
+    assert_eq!(status, 200);
+    assert_eq!(found["body"], receipt);
+    assert!(start.elapsed() < Duration::from_secs(5));
+    Ok(())
+}

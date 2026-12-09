@@ -53,3 +53,10 @@ impl From<ProblemCode> for ProblemDetails {
         }
     }
 }
+
+impl ProblemDetails {
+    /// Registered code governing the transport status and retry policy.
+    pub const fn code(&self) -> ProblemCode {
+        self.code
+    }
+}

@@ -117,3 +117,84 @@ impl SemanticQuery<AllocationByOperation> for PgStore {
         })
     }
 }
+
+impl SemanticQuery<crate::ReadLedgerPayment> for PgStore {
+    type Context = crate::ObservationContext;
+    type Output = JsonObject;
+
+    fn execute<'a>(
+        &'a self,
+        ctx: &'a Self::Context,
+        query: crate::ReadLedgerPayment,
+    ) -> PortFuture<'a, JsonObject> {
+        use billium_core::{Money, MoneyWire};
+        use serde_json::{Value, json};
+        Box::pin(async move {
+            let mut tx = self
+                .begin_observation(&ctx.financial.scope, &ctx.grant.key()?, false)
+                .await
+                .map_err(problem)?;
+            let payment = ReadPaymentStatus {
+                source_authority: ctx.grant.source.clone(),
+                operation_ref: query.0,
+            };
+            let (id, status) = status(&mut tx, &payment).await?;
+            let row = sqlx::query("SELECT p.provider_account_ref, i.billing_account_ref, r.revision,r.state,r.requested_minor,r.authorized_minor
+                FROM billium_observed_payment p LEFT JOIN billium_settlement_intent i ON i.business_intent_ref=p.business_intent_ref
+                LEFT JOIN billium_payment_revision r ON r.payment_id=p.id AND r.revision=p.applied_revision WHERE p.id=$1")
+                .bind(&id).fetch_one(tx.conn()).await.map_err(unavailable)?;
+            // Match the newest ledger revision to custody under this principal's RLS grant.
+            let payload: String = sqlx::query_scalar(
+                "SELECT m.payload FROM (SELECT receipt_id FROM billium_payment_revision
+                 WHERE payment_id=$1 ORDER BY revision DESC LIMIT 1) r JOIN billium_inbox_message m
+                 ON m.id='ibx_' || substr(r.receipt_id,5)",
+            )
+            .bind(&id)
+            .fetch_optional(tx.conn())
+            .await
+            .map_err(unavailable)?
+            .ok_or(ProblemCode::AuthDenied)?;
+            let evidence: Vec<String> = sqlx::query_scalar(
+                "SELECT m.payload::jsonb->>'evidenceRef' FROM billium_payment_revision r JOIN billium_inbox_message m
+                 ON m.id='ibx_' || substr(r.receipt_id,5) WHERE r.payment_id=$1 GROUP BY 1 ORDER BY min(r.revision)")
+                .bind(id).fetch_all(tx.conn()).await.map_err(unavailable)?;
+            let v: Value =
+                serde_json::from_str(&payload).map_err(|_| ProblemCode::LookupUnavailable)?;
+            let currency = status.captured.currency;
+            let wire = |n| MoneyWire(Money::new(n, currency));
+            let account: Option<String> =
+                row.try_get("billing_account_ref").map_err(unavailable)?;
+            let pending = status.pending || account.is_none();
+            let mut result = json!({"paymentRef":payment.operation_ref,"sourceAuthority":payment.source_authority,
+                "providerAccountRef":row.try_get::<String,_>("provider_account_ref").map_err(unavailable)?,
+                "observed":{"revision":v["operationRevision"],"authorizedTotal":v["authorizedTotal"],"capturedTotal":v["capturedTotal"],
+                "refundedTotal":v["refundedTotal"],"voidedTotal":wire(0),"evidenceRefs":evidence,"observedAt":v["observedAt"]},
+                "financialHold":{"active":status.held,"reasonCodes":status.discrepancy.iter().collect::<Vec<_>>(),
+                "discrepancyRefs":v["discrepancy"]["discrepancyRef"].as_str().into_iter().collect::<Vec<_>>()},
+                "exposure":{"currency":currency,"overCaptured":MoneyWire(status.over_captured),"overRefunded":MoneyWire(status.over_refunded)},
+                "spendable":if pending {wire(0)} else {MoneyWire(status.spendable()?)},
+                "projectionStatus":if status.held {"held_discrepancy"} else if pending {"allocation_pending"} else {"current"},
+                "bootstrap":{"status":"not_started"},"reconciliation":{"status":if status.refund_mismatch {"discrepancy"} else if status.refunded.minor>0 {"pending"} else {"not_started"}}});
+            if pending {
+                result["pendingAllocationReason"] = json!(if status.pending {
+                    "parked_observation"
+                } else {
+                    "unapplied_observation"
+                });
+            }
+            if let Some(account) = account {
+                result["billingAccountRef"] = json!(account);
+            }
+            if status.applied {
+                result["applied"] = json!({"revision":row.try_get::<i64,_>("revision").map_err(unavailable)?,
+                    "state":row.try_get::<String,_>("state").map_err(unavailable)?,
+                    "requested":wire(row.try_get("requested_minor").map_err(unavailable)?),
+                    "authorizedTotal":wire(row.try_get("authorized_minor").map_err(unavailable)?),
+                    "capturedTotal":MoneyWire(status.captured),"refundedTotal":MoneyWire(status.refunded),"allocated":MoneyWire(status.allocated),
+                    "unallocated":wire((status.normal_capacity()?.minor-status.allocated.minor).max(0))});
+            }
+            tx.commit().await.map_err(problem)?;
+            Ok(JsonObject::encode(&result)?)
+        })
+    }
+}

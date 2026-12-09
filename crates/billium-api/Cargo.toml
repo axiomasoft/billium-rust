@@ -1,0 +1,28 @@
+[package]
+name = "billium-api"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+billium-core = { path = "../billium-core" }
+billium-ledger = { path = "../billium-ledger" }
+billium-platform = { path = "../billium-platform" }
+billium-ports = { path = "../billium-ports" }
+billium-store-pg = { path = "../billium-store-pg" }
+billium-wire = { path = "../billium-wire" }
+serde.workspace = true
+serde_json.workspace = true
+jiff.workspace = true
+getrandom = "0.4"
+
+[dev-dependencies]
+ed25519-dalek.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["macros","rt"] }
+tower = { workspace = true, features = ["util"] }

@@ -1,0 +1,22 @@
+//! Signed ledger-only Billium HTTP profile.
+#![forbid(unsafe_code)]
+mod adapters;
+mod application;
+
+/// Production entry point shared by the standalone server and embedded hosts.
+pub use adapters::router;
+use billium_store_pg::{ObservationContext, PgStore};
+use billium_wire::{Ed25519Signer, Ed25519Verifier};
+
+/// One trusted host principal bound to its seller, financial session and source partition.
+/// Provision independent ingress and response keys outside the HTTP request.
+pub struct LedgerHost {
+    /// Restricted application pool.
+    pub store: PgStore,
+    /// Host-admitted financial session and observation stream.
+    pub context: ObservationContext,
+    /// Verification keys for this principal only.
+    pub verifier: Ed25519Verifier,
+    /// Response signer for this installation.
+    pub signer: Ed25519Signer,
+}

@@ -60,3 +60,6 @@
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.
+
+- [PASS-2] P2.4a — crates/billium-server/tests/ledger_http.rs:1 — §6a.3 exercise HTTP 202, foreign credentials/sellers, RFC 9457 errors and lost-response replay across PG 19 restart and concurrent submissions.
+- [PASS-2] P2.4a — plan/phases/phase-02-ledger/P2.4-ledger-pilot.md:1 — §6a.4 independent reviewer reproduces the scoped gate on the candidate SHA at CP2.

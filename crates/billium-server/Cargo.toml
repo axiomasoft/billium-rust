@@ -1,0 +1,28 @@
+[package]
+name = "billium-server"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+axum.workspace = true
+billium-api = { path = "../billium-api" }
+billium-core = { path = "../billium-core" }
+billium-platform = { path = "../billium-platform" }
+billium-store-pg = { path = "../billium-store-pg" }
+billium-wire = { path = "../billium-wire" }
+ed25519-dalek.workspace = true
+hex.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+sqlx.workspace = true
+tokio = { workspace = true, features = ["macros","rt-multi-thread","net"] }
+
+[dev-dependencies]
+billium-testkit = { path = "../billium-testkit" }
+reqwest.workspace = true
+tempfile = "3"

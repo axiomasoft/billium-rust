@@ -23,3 +23,9 @@ pub use adapters::{
 };
 
 pub use adapters::{PgUsage, UsageContext};
+
+/// Check the host's adopted session and both module barriers for observation intake.
+pub struct CheckLedgerAdmission;
+
+/// Payment status, including authenticated source evidence, at one PG snapshot.
+pub struct ReadLedgerPayment(pub String);

@@ -199,3 +199,25 @@ impl FinancialTransaction for TenantTx {
         enqueue(self, &event.id, &destinations).await
     }
 }
+
+impl billium_ports::SemanticQuery<crate::CheckLedgerAdmission> for PgStore {
+    type Context = FinancialContext;
+    type Output = ();
+    fn execute<'a>(
+        &'a self,
+        ctx: &'a FinancialContext,
+        _: crate::CheckLedgerAdmission,
+    ) -> PortFuture<'a, ()> {
+        Box::pin(async move {
+            let mut tx = self.begin_write(&ctx.scope).await.map_err(problem)?;
+            admit(
+                &mut tx,
+                ctx,
+                &["platform", "ledger"],
+                OperationClass::ObservedFactRecording,
+            )
+            .await?;
+            tx.commit().await.map_err(problem)
+        })
+    }
+}
