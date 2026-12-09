@@ -20,7 +20,10 @@ use billium_store_pg::{
 use billium_testkit::TestPg19;
 use sqlx::{Connection, PgConnection};
 
+#[path = "support/active_session.rs"]
+mod active_session;
 mod support;
+use active_session::install_active_session;
 use support::{Fixture, TENANT};
 
 const BODY: &str = r#"{"receiptRef":"opaque/1","metadata":{},"list":[]}"#;
@@ -103,31 +106,14 @@ fn command(seed: u64, body: &[u8]) -> Result<FinancialCommand, ProblemCode> {
     )
 }
 
-async fn install_active_session(pg: &TestPg19) -> Result<(), sqlx::Error> {
-    // Pre-existing host control-plane state. The runtime can lock, but cannot activate a session.
-    let mut owner = PgConnection::connect(&pg.admin_url()).await?;
-    sqlx::query(
-        "INSERT INTO billing_test.billium_financial_session
-        (id, tenant_id, installation_ref, epoch, external_owner_session_ref, deployment_generation,
-         external_attachment_generation, authority_epoch, state)
-        VALUES ('ses_01J00000000000000000000000',$1,'inst',1,'owner-1',1,1,1,'recovery')",
-    )
-    .bind(TENANT)
-    .execute(&mut owner)
-    .await?;
-    sqlx::query("UPDATE billing_test.billium_financial_session SET state='active', activation_certificate_ref='certificate:1'")
-        .execute(&mut owner).await?;
-    Ok(())
-}
-
 #[tokio::test]
 async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error>> {
     let pg = TestPg19::shared()?;
     let started = Instant::now();
     let fixture = Fixture::install(pg).await?;
-    install_active_session(pg).await?;
     let (pool, store) = fixture.connect().await?;
     let scope = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
+    install_active_session(pg, &store, &scope).await?;
     let mut ctx = FinancialContext {
         scope: scope.clone(),
         session: Some(AdoptedSession {
@@ -141,13 +127,6 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
             certificate: "certificate:1".into(),
         }),
     };
-    let mut seed = store.begin_write(&ctx.scope).await?;
-    sqlx::query("INSERT INTO billium_module_state (id,tenant_id,installation_ref,module_id,state,config_revision,schema_version,generation)
-        VALUES ('mod_01J00000000000000000000000',$1,'inst','platform','accepting',1,1,1),
-               ('mod_01J00000000000000000000001',$1,'inst','ledger','accepting',1,1,1)")
-        .bind(TENANT).execute(seed.conn()).await?;
-    seed.commit().await?;
-
     let runner = PgFinancialRunner::new(store.clone(), Effect::Accept);
     let first = runner
         .dispatch(&ctx, "k-restart", command(1, b"{}")?)

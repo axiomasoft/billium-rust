@@ -8,7 +8,11 @@ mod ports;
 
 pub use application::run_admitted;
 pub use domain::{
-    AppliedCommand, BusinessRefusal, CommandReceipt, FinancialCommand, JsonObject, OutboxEvent,
+    AppliedCommand, BusinessRefusal, CommandReceipt, CustodyDisposition, CustodyResult, Delivery,
+    DeliveryCommand, DeliveryLane, DeliveryResult, FinancialCommand, InboxCommand, InboxEffect,
+    JsonObject, Observation, ObservationGrant, ObservationOrigin, OutboxCommand, OutboxEvent,
     ReceiptResult, valid_reference,
 };
-pub use ports::{FinancialOperation, FinancialTransaction, OpaqueReceipt};
+pub use ports::{
+    CustodyHandler, EventPublisher, FinancialOperation, FinancialTransaction, OpaqueReceipt,
+};

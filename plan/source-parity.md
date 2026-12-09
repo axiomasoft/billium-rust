@@ -54,6 +54,12 @@
 | Клиенты и эксплуатация | `conformance/{clients,consumers,compatibility,import}`, `docs/operations/`, реальные host profiles и provider qualification. Старый PHP остаётся источником expected в отдельном изолированном контуре | Dart повторно принимает v1, корректно договаривается о v2. Backup restore не выдаёт второй writer |
 | Эффекты которых нет в 24 маршрутах | Пройти по всем SPI, Artisan commands, hooks транзакции, расписаниям, jobs и хостовым расширениям, включая пользовательские config/DDL | Расчёт цены в прежнем host plugin → versioned Rust PricingStrategy, тот же исторический booking |
 
+| Срез / источник | Исполняемое соответствие |
+|---|---|
+| P1.3a · PHP `a3910f4`, миграция platform 100002, `OutboxRelay`, `CommandPersistence`, `CustodyProcessorTest` | `PgInbox` возвращает исходную квитанцию при повторе, хранит исходные JCS-байты и отдельный экземпляр каждого конфликтующего digest. `PgRelay` арендует обе полосы с проверкой токена и поколения. Scoped PG 19 smoke `relay_and_inbox_preserve_custody_after_lost_ack` подтверждает один commit эффекта, сохранность байтов, обе доставки и продвижение seller watermark при сохранении команды. Измерение начинается после запуска PG 19. |
+
+PHP собирает публичный envelope из реестра контрактов. На базе P1.2 Rust хранит уже определённые `OutboxEvent` и JCS payload. `EventPublisher` получает эти байты и метаданные для подписи на границе хоста. Watermark Rust ограничен tenant, installation, seller и environment в `TenantTx`. Feed open/bootstrap/ack/read и его пины относятся к P1.3b.
+
 ## Порты и расширения
 
 В `specs/modules.json` 24 зарегистрированных порта. 23 предоставляет хост, `PaymentObservationSink` предоставляет execution. Это только реестр модульного допуска. Например, FiscalDriver, UsageAttribution и реестр pricing strategies обнаруживаются в публичных PHP-контрактах дополнительно.

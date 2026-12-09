@@ -1,3 +1,5 @@
+mod delivery_wire;
+
 use crate::JsonObject;
 use billium_core::{ProblemCode, scan_json_strict};
 use serde::{Serialize, de::DeserializeOwned};

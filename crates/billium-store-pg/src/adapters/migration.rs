@@ -33,6 +33,11 @@ pub async fn migrate_platform(
             "opaque receipt lookup",
             include_str!("../../../../migrations/platform/0003_opaque_receipt_lookup.sql"),
         ),
+        (
+            4,
+            "delivery and custody",
+            include_str!("../../../../migrations/platform/0004_delivery_and_custody.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

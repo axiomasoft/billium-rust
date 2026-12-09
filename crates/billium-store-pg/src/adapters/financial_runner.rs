@@ -7,6 +7,7 @@ use billium_ports::{CommandBus, PortFuture};
 use sqlx::Row;
 
 use super::{
+    publication::{checked_destinations, enqueue},
     query::problem,
     receipt::{claim, complete, unavailable},
 };
@@ -17,12 +18,26 @@ use crate::{FinancialContext, PgStore, TenantTx};
 pub struct PgFinancialRunner<H> {
     store: PgStore,
     handler: H,
+    event_destinations: Vec<String>,
 }
 
 impl<H> PgFinancialRunner<H> {
     /// Bind the handler and its atomic fact projection to the PostgreSQL runner.
     pub fn new(store: PgStore, handler: H) -> Self {
-        Self { store, handler }
+        Self {
+            store,
+            handler,
+            event_destinations: Vec::new(),
+        }
+    }
+
+    /// Register destinations for events produced by this installed operation.
+    pub fn with_event_destinations(
+        mut self,
+        destinations: Vec<String>,
+    ) -> Result<Self, ProblemCode> {
+        self.event_destinations = checked_destinations(destinations)?;
+        Ok(self)
     }
 }
 
@@ -47,6 +62,7 @@ impl<H: FinancialOperation<TenantTx>> CommandBus<FinancialCommand> for PgFinanci
             }
             let epoch = admit(&mut tx, ctx, H::MODULES).await?;
 
+            tx.event_destinations.clone_from(&self.event_destinations);
             let result = run_admitted(&mut tx, &self.handler, &command).await?;
             complete(&mut tx, &command, &result, epoch).await?;
             tx.commit().await.map_err(problem)?;
@@ -59,7 +75,7 @@ impl<H: FinancialOperation<TenantTx>> CommandBus<FinancialCommand> for PgFinanci
     }
 }
 
-async fn admit(
+pub(super) async fn admit(
     tx: &mut TenantTx,
     ctx: &FinancialContext,
     modules: &[&str],
@@ -161,6 +177,7 @@ impl FinancialTransaction for TenantTx {
         .execute(self.conn())
         .await
         .map_err(unavailable)?;
-        Ok(())
+        let destinations = self.event_destinations.clone();
+        enqueue(self, &event.id, &destinations).await
     }
 }

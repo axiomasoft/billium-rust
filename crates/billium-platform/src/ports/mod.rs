@@ -64,3 +64,30 @@ pub trait FinancialTransaction: Send {
         event: &crate::OutboxEvent,
     ) -> impl Future<Output = Result<(), ProblemCode>> + Send;
 }
+
+/// Apply a verified observation on the active custody transaction. Implementations
+/// must limit effects to this transaction, including any publications.
+pub trait CustodyHandler<Tx>: Send + Sync {
+    /// Installed module closure, in addition to the platform module.
+    const MODULES: &'static [&'static str];
+
+    /// Apply or classify the delivery. Errors roll back the root.
+    fn apply(
+        &self,
+        tx: &mut Tx,
+        receipt_id: &billium_core::PrefixedUlid,
+        observation: &crate::Observation,
+        canonical_bytes: &str,
+    ) -> impl Future<Output = Result<crate::InboxEffect, ProblemCode>> + Send;
+}
+
+/// Transport for a committed outbox claim. The host can sign the external envelope
+/// and must preserve the stable publication identity on retries.
+pub trait EventPublisher: Send + Sync {
+    /// Return success only when the destination acknowledges custody.
+    fn publish(
+        &self,
+        destination: &str,
+        delivery: &crate::Delivery,
+    ) -> impl Future<Output = Result<(), ProblemCode>> + Send;
+}

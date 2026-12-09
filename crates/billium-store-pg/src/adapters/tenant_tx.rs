@@ -17,26 +17,37 @@ impl PgStore {
 
     /// Starts a read-only repeatable snapshot under the caller's RLS scope.
     pub async fn begin_read(&self, scope: &TenantScope) -> Result<TenantTx, StoreError> {
-        let tx = self
-            .pool
-            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .await?;
-        self.bind_scope(tx, scope).await
+        self.begin_observation(scope, "", false).await
     }
 
     /// Starts the transaction shared by all participants of a root command.
     pub async fn begin_write(&self, scope: &TenantScope) -> Result<TenantTx, StoreError> {
-        let tx = self
-            .pool
-            .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
-            .await?;
-        self.bind_scope(tx, scope).await
+        self.begin_observation(scope, "", true).await
+    }
+
+    pub(super) async fn begin_observation(
+        &self,
+        scope: &TenantScope,
+        observation: &str,
+        write: bool,
+    ) -> Result<TenantTx, StoreError> {
+        let tx = if write {
+            self.pool
+                .begin_with("BEGIN ISOLATION LEVEL READ COMMITTED")
+                .await?
+        } else {
+            self.pool
+                .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
+                .await?
+        };
+        self.bind_scope(tx, scope, observation).await
     }
 
     async fn bind_scope(
         &self,
         mut tx: Transaction<'static, Postgres>,
         scope: &TenantScope,
+        observation: &str,
     ) -> Result<TenantTx, StoreError> {
         // First statement after BEGIN. Every setting is transaction-local, including
         // the search path. Put pg_temp last so temp relations cannot shadow our schema.
@@ -50,6 +61,7 @@ impl PgStore {
                     pg_catalog.set_config('billium.installation_ref', $2, true),
                     pg_catalog.set_config('billium.seller_ref', $3, true),
                     pg_catalog.set_config('billium.environment', $4, true),
+                    pg_catalog.set_config('billium.observation_scope', $6, true),
                     pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident($5) || ',pg_temp', true)
                FROM pg_catalog.pg_roles WHERE rolname = current_user",
         )
@@ -58,6 +70,7 @@ impl PgStore {
         .bind(&scope.seller)
         .bind(&scope.environment)
         .bind(&self.schema.0)
+        .bind(observation)
         .fetch_one(&mut *tx)
         .await?;
         if settings.try_get::<i32, _>(0)? != 19 {
@@ -69,26 +82,32 @@ impl PgStore {
         if !settings.try_get::<bool, _>(2)? {
             return Err(StoreError::SchemaPrivileges);
         }
-        Ok(TenantTx(tx))
+        Ok(TenantTx {
+            tx,
+            event_destinations: Vec::new(),
+        })
     }
 }
 
 /// Active, scoped transaction. Dropping it without committing rolls it back.
-pub struct TenantTx(Transaction<'static, Postgres>);
+pub struct TenantTx {
+    tx: Transaction<'static, Postgres>,
+    pub(super) event_destinations: Vec<String>,
+}
 
 impl TenantTx {
     /// Borrows the connection for repository operations inside the root transaction.
     pub fn conn(&mut self) -> &mut PgConnection {
-        &mut self.0
+        &mut self.tx
     }
 
     /// Commits every participant's writes together.
     pub async fn commit(self) -> Result<(), StoreError> {
-        Ok(self.0.commit().await?)
+        Ok(self.tx.commit().await?)
     }
 
     /// Explicitly discards every participant's writes.
     pub async fn rollback(self) -> Result<(), StoreError> {
-        Ok(self.0.rollback().await?)
+        Ok(self.tx.rollback().await?)
     }
 }

@@ -1,10 +1,18 @@
 mod financial_runner;
+mod inbox;
 mod migration;
+mod publication;
 mod query;
 mod receipt;
+mod relay;
+mod retention;
 mod tenant_tx;
 
+pub use relay::{PgRelay, RelayReport};
+pub use retention::{OutboxWatermark, PruneEvents, ReadOutboxWatermark};
+
 pub use financial_runner::PgFinancialRunner;
+pub use inbox::{InboxQuery, ObservationContext, PgInbox};
 pub use migration::migrate_platform;
 pub use receipt::BackfillReceiptLookup;
 pub use tenant_tx::{PgStore, TenantTx};
