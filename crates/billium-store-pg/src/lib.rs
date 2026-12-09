@@ -35,3 +35,5 @@ pub use adapters::{PgDocumentRendering, PgDocuments, PgPricing, PgSchedule};
 pub use adapters::{ExecutionContext, PgExecution, PgFiscal, ReadReservation};
 
 pub use adapters::{PgCollection, PgDunning};
+
+pub use adapters::PgHistory;

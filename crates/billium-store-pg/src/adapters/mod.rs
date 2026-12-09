@@ -116,3 +116,6 @@ pub use pricing::PgPricing;
 
 mod schedule;
 pub use schedule::PgSchedule;
+
+mod history;
+pub use history::PgHistory;

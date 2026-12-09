@@ -163,6 +163,11 @@ pub async fn migrate_platform(
             "historical subledger balances",
             include_str!("../../../../migrations/finbridge/0029_balance_checkpoints.sql"),
         ),
+        (
+            30,
+            "scoped history archives and source aliases",
+            include_str!("../../../../migrations/platform/0030_history_archive.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

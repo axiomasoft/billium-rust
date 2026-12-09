@@ -238,6 +238,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-import"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "billium-platform",
+ "billium-ports",
+ "billium-wire",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "billium-ledger"
 version = "0.1.0"
 dependencies = [
@@ -325,6 +338,7 @@ dependencies = [
  "billium-documents",
  "billium-execution",
  "billium-finbridge",
+ "billium-import",
  "billium-ledger",
  "billium-platform",
  "billium-ports",

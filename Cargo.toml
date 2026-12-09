@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/billium-api", "crates/billium-server", "crates/billium-ci", "crates/billium-collection", "crates/billium-core", "crates/billium-documents", "crates/billium-execution", "crates/billium-finbridge", "crates/billium-ctx", "crates/billium-ledger", "crates/billium-platform", "crates/billium-ports", "crates/billium-rating", "crates/billium-schedule", "crates/billium-store-pg", "crates/billium-testkit", "crates/billium-usage", "crates/billium-wire"]
+members = ["crates/billium-api", "crates/billium-server", "crates/billium-ci", "crates/billium-collection", "crates/billium-core", "crates/billium-documents", "crates/billium-execution", "crates/billium-finbridge", "crates/billium-ctx", "crates/billium-import", "crates/billium-ledger", "crates/billium-platform", "crates/billium-ports", "crates/billium-rating", "crates/billium-schedule", "crates/billium-store-pg", "crates/billium-testkit", "crates/billium-usage", "crates/billium-wire"]
 resolver = "3"
 
 [workspace.package]

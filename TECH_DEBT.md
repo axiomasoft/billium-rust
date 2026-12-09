@@ -125,3 +125,5 @@
 - [PASS-2] P6.2 · plan/phases/phase-06-finbridge/P6.2-cursor-export.md:1 · §6.4. Independent reviewer reproduces the full scoped gate on the candidate SHA and records the result.
 - [PASS-2] P6.3 · crates/billium-store-pg/src/adapters/accounting/balance.rs:1 · §6.3. Compare checkpoints with an independent journal replay across restart, concurrent commits, two sellers and currencies. Verify alias parity and absent watermarks. Exercise P9.1 raw retention, quarantine and consumer deltas.
 - [PASS-2] P6.3 · plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md:1 · §6.4. Independent reviewer reproduces the scoped gate on the candidate SHA and records the result.
+- [PASS-2] P8.1a §6a.3 · crates/billium-store-pg/tests/history_import.rs:1 · Restart between observation_queued and ledger receipt, race same-revision conflicts, verify missing-parent quarantine and rollback under PG 19.
+- [PASS-2] P8.1a §6a.4 · plan/phases/phase-08-migration/P8.1-history-import.md:1 · Independent reviewer reruns the full slice gate on the candidate SHA and records the result.

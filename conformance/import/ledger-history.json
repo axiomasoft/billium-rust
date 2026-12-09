@@ -1,0 +1,138 @@
+{
+  "schema": "billium.history.archive.v1",
+  "scope": {
+    "installationRef": "target",
+    "sellerRef": "seller-a",
+    "environment": "test",
+    "sourceInstallation": "inst-test",
+    "sourceBook": "legacy"
+  },
+  "batchId": "batch-1",
+  "exportCutoff": "2026-10-15T00:00:00Z",
+  "snapshotToken": "snapshot-A",
+  "snapshotCursor": {
+    "token": "src:31:8",
+    "position": {
+      "txId": "31",
+      "id": "8"
+    }
+  },
+  "throughCursor": {
+    "token": "src:32:9",
+    "position": {
+      "txId": "32",
+      "id": "9"
+    }
+  },
+  "snapshot": [
+    {
+      "key": {
+        "table": "billium_idempotency_receipt",
+        "sourceId": "11",
+        "revision": "1"
+      },
+      "columns": {
+        "id": "11",
+        "command_key": "key-a1",
+        "command_kind": "ledger.allocate",
+        "digest": "sha256:324ed51ab4a6f19cdd57817a32f0059c0e38326a4744275ba6074e8438f26f3e",
+        "outcome": "accepted",
+        "result": {
+          "body": {
+            "receipt_ref": "allocation:a1",
+            "amount_minor": "2000"
+          },
+          "class": "allocation.applied"
+        }
+      }
+    },
+    {
+      "key": {
+        "table": "billium_allocation",
+        "sourceId": "12",
+        "revision": "1"
+      },
+      "columns": {
+        "id": "12",
+        "currency": "RUB",
+        "amount_minor": "2000",
+        "receipt_ref": "allocation:a1",
+        "obligation_id": "5",
+        "customer_credit_id": "7"
+      }
+    },
+    {
+      "key": {
+        "table": "billium_obligation",
+        "sourceId": "5",
+        "revision": "1"
+      },
+      "columns": {
+        "id": "5",
+        "obligation_ref": "o1",
+        "amount_minor": "10000",
+        "currency": "RUB"
+      }
+    },
+    {
+      "key": {
+        "table": "billium_customer_credit",
+        "sourceId": "7",
+        "revision": "1"
+      },
+      "columns": {
+        "id": "7",
+        "credit_ref": "credit-a",
+        "amount_minor": "5000",
+        "currency": "RUB"
+      }
+    },
+    {
+      "key": {
+        "table": "billium_document_legal",
+        "sourceId": "3001",
+        "revision": "1"
+      },
+      "columns": {
+        "id": "3001",
+        "legal_document_ref": "src-inv-3001",
+        "legal_number": "HIST-2026-003001",
+        "original_issuer": "seller-legal-entity-1",
+        "sequence_number": "3001"
+      }
+    }
+  ],
+  "snapshotChecksum": "sha256:893920652c941def8704ee27c1e0b355419424bc86ef58a9f76825ecf1eaf595",
+  "tail": [
+    {
+      "cursor": {
+        "token": "src:32:9",
+        "position": {
+          "txId": "32",
+          "id": "9"
+        }
+      },
+      "row": {
+        "key": {
+          "table": "billium_allocation",
+          "sourceId": "12",
+          "revision": "1"
+        },
+        "columns": {
+          "id": "12",
+          "currency": "RUB",
+          "amount_minor": "2000",
+          "receipt_ref": "allocation:a1",
+          "obligation_id": "5",
+          "customer_credit_id": "7"
+        }
+      }
+    }
+  ],
+  "tailChecksum": "sha256:30ea8a96eb76032793f1f8d46b679fb640f851e154026af07deedc5400de048a",
+  "sanitizationPolicy": {
+    "piiRedacted": true,
+    "secretsStripped": true,
+    "policyVersion": "1"
+  }
+}
