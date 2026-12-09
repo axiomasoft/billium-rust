@@ -11,7 +11,7 @@
 | P0.4a | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [DONE] | [PASS-1: CORE] | `d6571e8c40e7` |
 | P0.4b | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [DONE] | [PASS-1: CORE] | `2979ff79e664` |
 | P1.1 | [P1.1 Базовая схема и изоляция TenantTx](plan/phases/phase-01-platform/P1.1-tenant-storage.md) | M1-Core | [DONE] | [PASS-1: CORE] | `6a7faea60922` |
-| P1.2 | [P1.2 Финансовая сессия и устойчивые квитанции](plan/phases/phase-01-platform/P1.2-atomic-receipts.md) | M1-Core | [PENDING] | — | — |
+| P1.2 | [P1.2 Финансовая сессия и устойчивые квитанции](plan/phases/phase-01-platform/P1.2-atomic-receipts.md) | M1-Core | [DONE] | [PASS-1: CORE] | `5e3f211c33a1` |
 | P1.3a | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [PENDING] | — | — |
 | P1.3b | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [PENDING] | — | — |
 | P1.4 | [P1.4 Модули, конфигурация и полномочия](plan/phases/phase-01-platform/P1.4-module-authority.md) | M1-Core | [PENDING] | — | — |
