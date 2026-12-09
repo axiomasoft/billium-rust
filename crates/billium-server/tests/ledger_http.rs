@@ -54,8 +54,8 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
             env!("CARGO_MANIFEST_DIR"),
             "/../billium-store-pg/tests/fixtures/apply-gap-parked-then-drained.jsonl"
         );
-        let status = Command::new("php")
-            .arg(smoke)
+        let mut php = Command::new("php");
+        php.arg(smoke)
             .arg(observation)
             .env("BILLIUM_ORIGIN", &origin)
             .env("BILLIUM_CLIENT_KID", "client")
@@ -67,10 +67,27 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
             )
             .env("BILLIUM_INSTALLATION_REF", "inst-test")
             .env("BILLIUM_ENVIRONMENT", "test")
-            .env("BILLIUM_SELLER_REF", "seller-a")
-            .status()?;
-        assert!(status.success(), "Laravel pilot failed: {status}");
-        assert!(start.elapsed() < Duration::from_secs(5));
+            .env("BILLIUM_SELLER_REF", "seller-a");
+        let lost = php.env("BILLIUM_DROP_RESPONSE", "1").output()?;
+        assert!(
+            lost.status.success(),
+            "{}",
+            String::from_utf8_lossy(&lost.stderr)
+        );
+        assert_eq!(
+            String::from_utf8(lost.stdout)?.trim(),
+            "observation:embedded-commerz:op-1#1"
+        );
+        php.env_remove("BILLIUM_DROP_RESPONSE");
+        let restart_started = Instant::now();
+        pg.restart()?;
+        let restart_time = restart_started.elapsed();
+        php.arg("recover");
+        let mut first = php.spawn()?;
+        let mut second = php.spawn()?;
+        assert!(first.wait()?.success());
+        assert!(second.wait()?.success());
+        assert!(start.elapsed() - restart_time < Duration::from_secs(5));
         return Ok(());
     }
     let signer = Ed25519Signer::new("client".into(), client_key);
@@ -197,7 +214,15 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
     let (status, published) = call(path("commercial-commands"), Some(publish.clone())).await?;
     assert_eq!(status, 200, "{published}");
     assert_eq!(published["replayed"], false);
-    let (status, replayed) = call(path("commercial-commands"), Some(publish)).await?;
+    let restart_started = Instant::now();
+    pg.restart()?;
+    let restart_time = restart_started.elapsed();
+    let ((status, replayed), (second_status, second)) = tokio::try_join!(
+        call(path("commercial-commands"), Some(publish.clone())),
+        call(path("commercial-commands"), Some(publish))
+    )?;
+    assert_eq!(second_status, 200);
+    assert_eq!(second, replayed);
     assert_eq!(status, 200, "{replayed}");
     assert_eq!(replayed["replayed"], true);
     assert_eq!(replayed["receiptRef"], published["receiptRef"]);
@@ -209,6 +234,6 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
         quoted["result"]["subtotal"],
         json!({"currency":"USD","minor":"4900"})
     );
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() - restart_time < Duration::from_secs(5));
     Ok(())
 }

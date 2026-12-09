@@ -312,15 +312,32 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
         ),
         (true, rub(10000), rub(3000))
     );
-    observe(&ledger, 3, "pay-a", 2, "80.00").await?;
-    let reallocate = ReallocatePayment {
-        source_authority: AUTHORITY.into(),
-        payment_ref: "pay-a".into(),
-        refunded_minor: 8000,
-        policy_version: "refund/1".into(),
-        mode: ReallocationMode::CreditNote,
+    let legacy = billium_store_pg::PgFinancialRunner::new(
+        peer.store.clone(),
+        billium_store_pg::LegacyReallocation::new(AUTHORITY.into(), ledger.at),
+    );
+    let prepare = |n| {
+        billium_ledger::prepare_command(
+            ledger_fixture::id(n).unwrap(),
+            &json!({"paymentRef":"pay-a","policyVersion":"refund/1","mode":"credit_note"}),
+        )
     };
-    let result = ledger.dispatch(13, "refund", &reallocate).await?;
+    let (observed, concurrent) = tokio::join!(
+        observe(&ledger, 3, "pay-a", 2, "80.00"),
+        legacy.dispatch(&peer.ctx, "race-refund", prepare(13)?)
+    );
+    observed?;
+    let (refund_key, result) = match concurrent {
+        Ok(receipt) => ("race-refund", receipt),
+        Err(problem) if problem.code() == ProblemCode::ValidationInvalid => (
+            "latest-refund",
+            legacy
+                .dispatch(&peer.ctx, "latest-refund", prepare(45)?)
+                .await
+                .map_err(|p| p.title)?,
+        ),
+        Err(problem) => return Err(problem.title.into()),
+    };
     let body: Value = accepted(&result)?.decode()?;
     assert_eq!(
         body["reversals"][0]["reverses_receipt_ref"],
@@ -363,7 +380,9 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
     let refund = ReallocatePayment {
         refunded_minor: 10_000,
         mode: ReallocationMode::Reversal,
-        ..reallocate
+        source_authority: AUTHORITY.into(),
+        payment_ref: "pay-a".into(),
+        policy_version: "refund/1".into(),
     };
     let credit_note = IssueCreditNote {
         billing_account_ref: ACCOUNT.into(),
@@ -398,6 +417,15 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
         ctx: context(&scope)?,
         at: ledger.at,
     };
+    let replayed_refund = legacy
+        .dispatch(&peer.ctx, refund_key, prepare(46)?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(replayed_refund.replayed);
+    assert_eq!(
+        (replayed_refund.id, replayed_refund.result),
+        (result.id, result.result)
+    );
     let replay = recovered
         .dispatch(44, "release-credit", &credit_note)
         .await?;

@@ -152,10 +152,58 @@ async fn sealed_writer_cannot_commit_and_successor_replays_original_receipt()
         "retirement":signed(&source, proof("retirementProof"))?,
         "certificate":signed(&authority, proof("activationCertificate"))?
     });
-    let mut tampered = seal.clone();
-    tampered["plan"]["scope"]["seller"] = json!("seller-b");
-    assert!(!operator(&settings, &url, &tampered)?.status.success());
+    for (field, foreign) in [
+        ("seller", "seller-b"),
+        ("environment", "live"),
+        ("installation", "inst-other"),
+        ("tenant", "ten_01J00000000000000000000001"),
+    ] {
+        let mut settings = settings.clone();
+        settings["scope"][field] = json!(foreign);
+        assert!(
+            !operator(&settings, &url, &seal)?.status.success(),
+            "{field}"
+        );
+    }
     assert!(!operator(&settings, &url, &activate)?.status.success());
+    // Hold the same session-row lock an admitted billing root retains until commit.
+    let drain_started = Instant::now();
+    let mut root = store.begin_write(&scope).await?;
+    let epoch: i64 = sqlx::query_scalar("SELECT epoch FROM billium_financial_session FOR SHARE")
+        .fetch_one(root.conn())
+        .await?;
+    assert_eq!(epoch, 1);
+    let mut expiring_proof = proof("sourceFreezeCertificate");
+    let expires: String = sqlx::query_scalar(
+        r#"SELECT to_char(clock_timestamp() + interval '2 seconds','YYYY-MM-DD"T"HH24:MI:SS.US"Z"')"#
+    ).fetch_one(&mut owner).await?;
+    expiring_proof["expiresAt"] = json!(expires);
+    let expiring = json!({"plan":plan,"freeze":signed(&source, expiring_proof)?});
+    let (control, database) = (settings.clone(), url.clone());
+    let waiting = tokio::task::spawn_blocking(move || {
+        operator(&control, &database, &expiring).map_err(|e| e.to_string())
+    });
+    tokio::time::timeout(Duration::from_secs(8), async {
+        loop {
+            let blocked: bool = sqlx::query_scalar(
+                "SELECT EXISTS(SELECT FROM pg_stat_activity WHERE usename='billium_cutover'
+                  AND wait_event_type='Lock' AND cardinality(pg_blocking_pids(pid))>0)",
+            )
+            .fetch_one(&mut owner)
+            .await?;
+            if blocked {
+                break;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+        Ok::<_, sqlx::Error>(())
+    })
+    .await??;
+    sqlx::query("SELECT pg_sleep(greatest(0,extract(epoch FROM ($1::text::timestamptz-clock_timestamp()))))")
+        .bind(&expires).execute(&mut owner).await?;
+    root.commit().await?;
+    assert!(!waiting.await??.status.success());
+    let drain_time = drain_started.elapsed();
     let sealed = succeeded(operator(&settings, &url, &seal)?)?;
     assert_eq!(sealed["phase"], "seal");
     assert_eq!(sealed["planDigest"], plan_digest);
@@ -165,7 +213,20 @@ async fn sealed_writer_cannot_commit_and_successor_replays_original_receipt()
         (status, &problem["code"]),
         (423, &json!("billium.recovery.required"))
     );
-    let active = succeeded(operator(&settings, &url, &activate)?)?;
+    let restart_started = Instant::now();
+    pg.restart()?;
+    let restart_time = restart_started.elapsed();
+    let mut renewed = activate.clone();
+    let mut newer = proof("sourceFreezeCertificate");
+    newer["expiresAt"] = json!("2099-12-02T00:00:00Z");
+    renewed["freeze"] = signed(&source, newer)?;
+    assert!(!operator(&settings, &url, &renewed)?.status.success());
+    let (active, competing) = std::thread::scope(|threads| {
+        let other = threads.spawn(|| operator(&settings, &url, &activate).unwrap());
+        (operator(&settings, &url, &activate), other.join().unwrap())
+    });
+    let active = succeeded(active?)?;
+    assert_eq!(succeeded(competing)?, active);
     assert_eq!(active["freezeDigest"], sealed["freezeDigest"]);
     assert_eq!(succeeded(operator(&settings, &url, &activate)?)?, active);
 
@@ -194,27 +255,74 @@ async fn sealed_writer_cannot_commit_and_successor_replays_original_receipt()
         423
     );
 
+    // Roll forward after the successor's write. Keep both receipts available.
+    let mut forward = plan.clone();
+    forward["source"] = plan["target"].clone();
+    forward["target"] = json!({"id":"ses_01J00000000000000000000002","ownerSessionRef":"owner-3",
+        "deploymentGeneration":"3","attachmentGeneration":"2","authorityEpoch":"3","epoch":"3"});
+    let digest = scan_json_strict(forward.to_string().as_bytes())?.envelope_digest("")?;
+    let forward_proof =
+        |kind| json!({"kind":kind,"planDigest":digest,"expiresAt":"2099-12-01T00:00:00Z"});
+    let mut packet =
+        json!({"plan":forward,"freeze":signed(&source,forward_proof("sourceFreezeCertificate"))?});
+    succeeded(operator(&settings, &url, &packet)?)?;
+    assert_eq!(
+        record_obligation(&http, &new_origin, &client, &verifier, "stale-next")
+            .await?
+            .0,
+        423
+    );
+    packet["activation"] = json!({"retirement":signed(&source,forward_proof("retirementProof"))?,
+        "certificate":signed(&authority,forward_proof("activationCertificate"))?});
+    let forward_receipt = succeeded(operator(&settings, &url, &packet)?)?;
+    for field in ["deployment_generation", "authority_epoch", "epoch"] {
+        config[field] = json!(3);
+    }
+    config["attachment_generation"] = json!(2);
+    config["owner_session_ref"] = json!("owner-3");
+    config["certificate"] = forward_receipt["certificateDigest"].clone();
+    let (_forward, origin) = http_server::start(pg, &config, &server)?;
+    for (key, original) in [
+        ("obligation-before", &previous),
+        ("obligation-after", &next),
+    ] {
+        let (status, receipt) = record_obligation(&http, &origin, &client, &verifier, key).await?;
+        assert_eq!(status, 200);
+        assert_eq!(receipt["replayed"], true);
+        assert_eq!(receipt["receiptRef"], original["receiptRef"]);
+    }
+    let (status, third) =
+        record_obligation(&http, &origin, &client, &verifier, "roll-forward").await?;
+    assert_eq!(status, 200, "{third}");
+    assert_eq!(third["replayed"], false);
     let mut read = store.begin_read(&scope).await?;
     let epochs: Vec<i64> =
         sqlx::query_scalar("SELECT session_epoch FROM billium_money_commit_log ORDER BY commit_no")
             .fetch_all(read.conn())
             .await?;
-    assert_eq!(epochs, [1, 2]);
+    assert_eq!(epochs, [1, 2, 3]);
     let balances: Vec<(i64, String)> = sqlx::query_as(
         "SELECT amount_due_minor, currency FROM billium_obligation ORDER BY obligation_ref",
     )
     .fetch_all(read.conn())
     .await?;
-    assert_eq!(balances, [(12_000, "RUB".into()), (12_000, "RUB".into())]);
+    assert_eq!(
+        balances,
+        [
+            (12_000, "RUB".into()),
+            (12_000, "RUB".into()),
+            (12_000, "RUB".into())
+        ]
+    );
     read.commit().await?;
-    let elapsed = start.elapsed();
+    let elapsed = start.elapsed() - restart_time - drain_time;
     assert!(elapsed < Duration::from_secs(5), "smoke took {elapsed:?}");
     println!(
         "{}",
         json!({
             "scenario":"P8.3 local PG 19 rehearsal",
             "scope":cutover_scope,"seal":sealed,"activation":active,
-            "previous":previous,"replay":replay,"next":next,"commitEpochs":["1","2"],
+            "previous":previous,"replay":replay,"next":next,"commitEpochs":["1","2","3"],"rollForward":forward_receipt,
             "staleWriterStatus":423,"measuredMilliseconds":elapsed.as_millis().to_string()
         })
     );

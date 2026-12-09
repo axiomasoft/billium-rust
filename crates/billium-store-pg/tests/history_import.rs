@@ -65,6 +65,9 @@ async fn import_and_replay_one_recovery_scope() -> Result<(), Box<dyn Error>> {
         .dispatch(&scope, "batch-1", command(1, archive.clone())?)
         .await
         .map_err(|p| p.title)?;
+    let restart_started = Instant::now();
+    pg.restart()?;
+    let restart_time = restart_started.elapsed();
     let replay = importer
         .dispatch(&scope, "batch-1", command(2, archive.clone())?)
         .await
@@ -132,6 +135,123 @@ async fn import_and_replay_one_recovery_scope() -> Result<(), Box<dyn Error>> {
         assert_eq!(counts, expected);
         tx.commit().await?;
     }
-    assert!(start.elapsed() < Duration::from_secs(5));
+    // Two batches retain different contents for the same source revision. The
+    // losing transaction must roll back its archive, earlier rows and receipt.
+    let (_, competing_store) = fixture.connect().await?;
+    let competing = PgHistory::new(
+        competing_store,
+        scope.clone(),
+        "inst-test".into(),
+        "legacy".into(),
+        Box::new(Ed25519Verifier::new(HashMap::from([(
+            "source".into(),
+            SigningKey::from_bytes(&[19; 32]).verifying_key(),
+        )]))),
+    )?;
+    let prepare = |n: u64, batch: &str| -> Result<ApplyHistory, Box<dyn Error>> {
+        let mut export: serde_json::Value = serde_json::from_slice(ARCHIVE)?;
+        export["batchId"] = batch.into();
+        export["snapshot"] = serde_json::json!([
+            {"key":{"table":"billium_allocation","sourceId":batch,"revision":"1"},
+             "columns":{"id":batch,"amount_minor":"10","currency":"RUB","receipt_ref":"orphan"}},
+            {"key":{"table":"billium_obligation","sourceId":"contested","revision":"1"},
+             "columns":{"id":"contested","amount_minor":n.to_string(),"currency":"RUB"}}
+        ]);
+        let archive = seal_archive(&signer, serde_json::from_value(export)?)?;
+        let expected = billium_core::scan_json_strict(&archive.bytes)?.envelope_digest("")?;
+        let mut cmd = command(n, archive)?;
+        cmd.expected_digest = expected;
+        Ok(cmd)
+    };
+    let (a, b) = tokio::join!(
+        importer.dispatch(&scope, "batch-a", prepare(11_u64, "batch-a")?),
+        competing.dispatch(&scope, "batch-b", prepare(12_u64, "batch-b")?)
+    );
+    let (ok, conflict) = if a.is_ok() { (a, b) } else { (b, a) };
+    assert_eq!(
+        conflict.err(),
+        Some(ProblemCode::IdempotencyConflict.into())
+    );
+    let ReceiptResult::Accepted { body, .. } = ok.map_err(|p| p.title)?.result else {
+        return Err("winning batch refused".into());
+    };
+    let result: serde_json::Value = body.decode()?;
+    assert_eq!(result["imported"], 1);
+    assert_eq!(result["quarantined"], 1);
+    let mut tx = store.begin_read(&scope).await?;
+    let totals: (i64,i64,i64,i64) = sqlx::query_as("SELECT
+        (SELECT count(*) FROM billium_history_archive), (SELECT count(*) FROM billium_history_row),
+        (SELECT count(*) FROM billium_outbox_event), (SELECT count(*) FROM billium_idempotency_receipt)")
+        .fetch_one(tx.conn()).await?;
+    assert_eq!(totals, (2, 7, 2, 2));
+    tx.commit().await?;
+    assert!(start.elapsed() - restart_time < Duration::from_secs(5));
+    let tenant = "ten_01J00000000000000000000001";
+    let foreign = TenantScope::new(tenant, "target", "seller-a", "test")?;
+    let mut owner = PgConnection::connect(&pg.admin_url()).await?;
+    sqlx::query("INSERT INTO billing_test.billium_financial_session
+        (id,tenant_id,installation_ref,epoch,external_owner_session_ref,deployment_generation,external_attachment_generation,authority_epoch,state)
+        VALUES ('ses_01J00000000000000000000001',$1,'target',1,'recovery-owner',1,1,1,'recovery')")
+        .bind(tenant).execute(&mut owner).await?;
+    let (_, foreign_store) = fixture.connect().await?;
+    let foreign_importer = PgHistory::new(
+        foreign_store,
+        foreign.clone(),
+        "inst-test".into(),
+        "legacy".into(),
+        Box::new(Ed25519Verifier::new(HashMap::from([(
+            "source".into(),
+            SigningKey::from_bytes(&[19; 32]).verifying_key(),
+        )]))),
+    )?;
+    let catalog: serde_json::Value = serde_json::from_str(include_str!(
+        "../../../contracts/reference/billium/specs/modules.json"
+    ))?;
+    let all_tables = |n, attachment: &str| -> Result<ApplyHistory, Box<dyn Error>> {
+        let mut export: HistoryExport = serde_json::from_slice(ARCHIVE)?;
+        export.batch_id = "catalog".into();
+        export.snapshot.clear();
+        export.tail.clear();
+        for module in catalog["modules"].as_array().ok_or("missing modules")? {
+            for table in module["ownedTables"].as_array().ok_or("missing tables")? {
+                export.snapshot.push(billium_import::HistoryRow {
+                    key: HistoryKey {
+                        table: table.as_str().ok_or("table")?.into(),
+                        source_id: "archived".into(),
+                        revision: 1,
+                    },
+                    columns: billium_platform::JsonObject::encode(&serde_json::json!({
+                        "id":"archived","archive_ref":attachment
+                    }))?,
+                });
+            }
+        }
+        assert_eq!(export.snapshot.len(), 153);
+        let archive = seal_archive(&signer, export)?;
+        let digest = billium_core::scan_json_strict(&archive.bytes)?.envelope_digest("")?;
+        let mut request = command(n, archive)?;
+        request.expected_digest = digest;
+        Ok(request)
+    };
+    let (a, b) = tokio::join!(
+        importer.dispatch(&scope, "catalog", all_tables(20, "archive-a")?),
+        foreign_importer.dispatch(&foreign, "catalog", all_tables(21, "archive-b")?)
+    );
+    for receipt in [a, b] {
+        assert!(!receipt.map_err(|p| p.title)?.replayed);
+    }
+    for (scope, attachment) in [(&scope, "archive-a"), (&foreign, "archive-b")] {
+        let mut tx = store.begin_read(scope).await?;
+        let selected: (i64, i64) = sqlx::query_as(
+            "SELECT count(DISTINCT source_table),
+            count(*) FILTER(WHERE source_columns::jsonb->>'archive_ref'=$1)
+            FROM billium_history_row WHERE source_id='archived'",
+        )
+        .bind(attachment)
+        .fetch_one(tx.conn())
+        .await?;
+        assert_eq!(selected, (153, 153));
+        tx.commit().await?;
+    }
     Ok(())
 }

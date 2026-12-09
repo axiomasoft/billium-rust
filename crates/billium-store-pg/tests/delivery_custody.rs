@@ -238,21 +238,33 @@ async fn relay_and_inbox_preserve_custody_after_lost_ack() -> Result<(), Box<dyn
     let relay = PgRelay::new(store.clone(), DESTINATION.into(), 60, 5, 10)?;
     let now: UtcTimestamp = "2099-01-01T00:00:00Z".parse()?;
     let abandoned = id("lse", 1)?;
-    let claim = relay
-        .dispatch(
-            &scope,
-            abandoned.as_str(),
-            DeliveryCommand::Claim {
-                lane: DeliveryLane::Event,
-                now,
-                limit: 1,
-            },
-        )
-        .await
-        .expect("lease");
-    assert!(
-        matches!(claim, DeliveryResult::Claimed(rows) if rows.len() == 1 && rows[0].attempt == 1)
-    );
+    struct Interrupted(std::sync::Arc<tokio::sync::Notify>);
+    impl EventPublisher for Interrupted {
+        async fn publish(&self, destination: &str, delivery: &Delivery) -> Result<(), ProblemCode> {
+            assert_eq!(destination, DESTINATION);
+            assert_eq!(delivery.attempt, 1);
+            self.0.notify_one();
+            std::future::pending().await
+        }
+    }
+    let started_publish = std::sync::Arc::new(tokio::sync::Notify::new());
+    let publisher = Interrupted(started_publish.clone());
+    let (worker_scope, token) = (scope.clone(), abandoned.clone());
+    let worker = tokio::spawn(async move {
+        relay
+            .relay(
+                &worker_scope,
+                &token,
+                DeliveryLane::Event,
+                1,
+                || now,
+                &publisher,
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(3), started_publish.notified()).await?;
+    worker.abort();
+    assert!(worker.await.unwrap_err().is_cancelled());
     let recovery_start = Instant::now();
     crash::recover(pg, &mut owner).await?;
     let first_restart = recovery_start.elapsed();
@@ -261,23 +273,21 @@ async fn relay_and_inbox_preserve_custody_after_lost_ack() -> Result<(), Box<dyn
     let relay = PgRelay::new(resumed, DESTINATION.into(), 60, 5, 10)?;
     let after_expiry: UtcTimestamp = "2099-01-01T00:01:00Z".parse()?;
     for (seed, lane, attempt) in [(2, DeliveryLane::Event, 2), (3, DeliveryLane::Command, 1)] {
-        let report = relay
-            .relay(
-                &scope,
-                &id("lse", seed)?,
-                lane,
-                10,
-                || after_expiry,
-                &Publisher(lane, attempt),
-            )
-            .await
-            .expect("relay");
+        let (_, other_store) = fixture.connect().await?;
+        let other = PgRelay::new(other_store, DESTINATION.into(), 60, 5, 10)?;
+        let tokens = [id("lse", seed)?, id("lse", seed + 10)?];
+        let publisher = Publisher(lane, attempt);
+        let (a, b) = tokio::try_join!(
+            relay.relay(&scope, &tokens[0], lane, 10, || after_expiry, &publisher),
+            other.relay(&scope, &tokens[1], lane, 10, || after_expiry, &publisher)
+        )
+        .expect("relay takeover");
         assert_eq!(
             (
-                report.claimed,
-                report.delivered,
-                report.failed,
-                report.stale
+                a.claimed + b.claimed,
+                a.delivered + b.delivered,
+                a.failed + b.failed,
+                a.stale + b.stale
             ),
             (1, 1, 0, 0)
         );

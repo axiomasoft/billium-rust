@@ -48,36 +48,53 @@ async fn clean_laravel_host_issues_document() -> Result<(), Box<dyn Error>> {
         "certificate":"certificate:1","expires_at":"2099-12-01T00:00:00Z",
         "host_operations":{"receivables":true,"documents":true}
     });
-    let (_server, origin) = http_server::start(pg, &config, &server)?;
-    let result = Command::new("php")
-        .arg(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../conformance/clients/laravel/issue-invoice.php"
-        ))
-        .arg(bootstrap.path())
-        .env("BILLIUM_ORIGIN", origin)
-        .env("BILLIUM_CLIENT_KID", "client")
-        .env("BILLIUM_CLIENT_SEED", hex::encode(client.to_bytes()))
-        .env("BILLIUM_SERVER_KID", "server")
-        .env(
-            "BILLIUM_SERVER_PUBLIC_KEY",
-            hex::encode(server.verifying_key().as_bytes()),
-        )
-        .env("BILLIUM_INSTALLATION_REF", "inst-test")
-        .env("BILLIUM_ENVIRONMENT", "test")
-        .env("BILLIUM_SELLER_REF", "seller-a")
-        .output()?;
-    let stdout = String::from_utf8_lossy(&result.stdout);
+    let (first_server, origin) = http_server::start(pg, &config, &server)?;
+    let mut php = Command::new("php");
+    php.arg(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../conformance/clients/laravel/issue-invoice.php"
+    ))
+    .arg(bootstrap.path())
+    .env("BILLIUM_ORIGIN", origin)
+    .env("BILLIUM_CLIENT_KID", "client")
+    .env("BILLIUM_CLIENT_SEED", hex::encode(client.to_bytes()))
+    .env("BILLIUM_SERVER_KID", "server")
+    .env(
+        "BILLIUM_SERVER_PUBLIC_KEY",
+        hex::encode(server.verifying_key().as_bytes()),
+    )
+    .env("BILLIUM_INSTALLATION_REF", "inst-test")
+    .env("BILLIUM_ENVIRONMENT", "test")
+    .env("BILLIUM_SELLER_REF", "seller-a");
+    let committed = php.env("BILLIUM_DROP_RESPONSE", "1").output()?;
     assert!(
-        result.status.success()
-            && stdout
-                .lines()
-                .any(|line| line == "Laravel document smoke passed"),
-        "Laravel document smoke failed ({}):\n{stdout}\n{}",
-        result.status,
-        String::from_utf8_lossy(&result.stderr),
+        committed.status.success(),
+        "{}",
+        String::from_utf8_lossy(&committed.stderr)
     );
-    let elapsed = start.elapsed();
+    assert!(!committed.stdout.is_empty());
+    drop(first_server);
+    let restart_started = Instant::now();
+    pg.restart()?;
+    let restart_time = restart_started.elapsed();
+    let (_successor, origin) = http_server::start(pg, &config, &server)?;
+    php.env_remove("BILLIUM_DROP_RESPONSE")
+        .arg("replay")
+        .env("BILLIUM_ORIGIN", origin)
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped());
+    let left = php.spawn()?;
+    let right = php.spawn()?;
+    for child in [left, right] {
+        let retry = child.wait_with_output()?;
+        assert!(
+            retry.status.success(),
+            "{}",
+            String::from_utf8_lossy(&retry.stderr)
+        );
+        assert_eq!(retry.stdout, committed.stdout);
+    }
+    let elapsed = start.elapsed() - restart_time;
     println!("Laravel document smoke completed in {elapsed:.3?} after fixture setup");
     assert!(
         elapsed < Duration::from_secs(5),

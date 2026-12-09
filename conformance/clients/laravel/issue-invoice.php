@@ -14,6 +14,7 @@ use Illuminate\Contracts\Console\Kernel;
 use Illuminate\Foundation\Application;
 
 require __DIR__.'/vendor/autoload.php';
+require __DIR__.'/drop-response.php';
 
 function verify(bool $condition, string $message): void
 {
@@ -34,6 +35,8 @@ $app->useBootstrapPath($argv[1]);
 $app->useStoragePath($argv[1].'/storage');
 $app->make(Kernel::class)->bootstrap();
 verify(count($app->getProviders(BilliumServiceProvider::class)) === 1, 'Composer did not discover the bridge.');
+$http = $app->make(Illuminate\Http\Client\Factory::class);
+$app->instance(Illuminate\Http\Client\Factory::class, $http);
 $client = $app->make(LedgerClient::class);
 $transport = $app->make(SignedTransport::class);
 
@@ -102,9 +105,12 @@ $approval = $prepare('documents', 'approveFinalization', [
 
 $approvedDigest = $approval->string('approvedSnapshotDigest');
 $issue = new IssueInvoiceDocument($documentRef, '1', $finalization, $approvedDigest, $series, '2026', $account, $invoice, 1);
+if (getenv('BILLIUM_DROP_RESPONSE') === '1') {
+    dropCommittedResponse($http, 'billium.host.receipt.v1');
+}
 $receipt = $client->issueInvoiceDocument('cmd-char-issue-1', $issue);
 $document = $receipt->document;
-verify(!$receipt->replayed, 'First issuance was marked as a replay.');
+verify($receipt->replayed === (($argv[2] ?? '') === 'replay'), 'Unexpected replay disposition.');
 verify($document->legalNumber === 'INV-2026-000001' && $document->sequenceNumber === '1', 'Unexpected legal number.');
 verify($document->approvedSnapshotDigest === $approvedDigest, 'Issuance lost the approved basis.');
 verify($document->subtotal->minor === '10000' && $document->subtotal->currency === 'RUB', 'Unexpected subtotal.');
@@ -121,4 +127,13 @@ try {
 } catch (ProblemException $problem) {
     verify($problem->status === 403 && $problem->problemCode === 'billium.auth.denied', 'Unexpected lookup problem.');
 }
-fwrite(STDOUT, "Laravel document smoke passed\n");
+try {
+    $transport->post('/billium/v1/sellers/seller-b/legal-document-queries', (new JCS)->canonicalizeValue([
+        'schema' => 'documents.legal.query.v1', 'installationRef' => 'inst-test', 'environment' => 'test',
+        'sellerRef' => 'seller-b', 'query' => ['operation' => 'readLegalDocument', 'input' => $documentRef],
+    ]));
+    throw new RuntimeException('A foreign seller resolved the issued document.');
+} catch (ProblemException $problem) {
+    verify($problem->status === 403 && $problem->problemCode === 'billium.auth.denied', 'Wrong foreign-seller problem.');
+}
+fwrite(STDOUT, $receipt->receiptRef."\n");

@@ -62,6 +62,21 @@ final class HostSpiTest extends TestCase
         self::assertSame(str_repeat('a', 32), $document->string('nonce'));
         self::assertSame('confirmed', $document->string('result'));
         self::assertSame([['payment.find', 'att_01J00000000000000000000001', 'att_01J00000000000000000000001']], $selected->calls);
+
+        $nextSeed = str_repeat('24', SODIUM_CRYPTO_SIGN_SEEDBYTES);
+        $config->set('billium.spi.rust_kid', 'successor');
+        $config->set('billium.spi.rust_public_key', self::publicKey($nextSeed));
+        self::assertSame(403, $endpoint($request)->getStatusCode());
+
+        $next = new SignatureKeys('successor', $nextSeed, 'host', $hostKey, 'response');
+        $request->headers->set(SignatureKeys::HEADER, $next->sign($body));
+        self::assertSame(200, $endpoint($request)->getStatusCode());
+        $config->set('billium.spi.tenant_ref', 'other');
+        self::assertSame(403, $endpoint($request)->getStatusCode());
+        $config->set('billium.spi.tenant_ref', 'tenant');
+        $config->set('billium.spi.bindings', []);
+        self::assertSame(404, $endpoint($request)->getStatusCode());
+        self::assertCount(2, $selected->calls);
     }
 
     private static function publicKey(string $seed): string

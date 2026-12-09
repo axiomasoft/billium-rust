@@ -19,7 +19,7 @@ use std::{
 async fn frozen_tail_resume_and_reconcile() -> Result<(), Box<dyn Error>> {
     let pg = TestPg19::shared()?;
     let fixture = support::Fixture::install(pg).await?;
-    let (_, store) = fixture.connect().await?;
+    let (_, original) = fixture.connect().await?;
     let scope = TenantScope::new(support::TENANT, "target", "seller-a", "test")?;
     let mut owner = PgConnection::connect(&pg.admin_url()).await?;
     sqlx::query("INSERT INTO billing_test.billium_financial_session
@@ -39,15 +39,15 @@ async fn frozen_tail_resume_and_reconcile() -> Result<(), Box<dyn Error>> {
         "source_installation":"inst-test","source_book":"legacy",
         "operator":{"kid":"operator","public_key":hex::encode(operator.verifying_key().as_bytes())},
         "source":{"kid":"source","public_key":hex::encode(source.verifying_key().as_bytes())}}});
-    let (_server, origin) = http_server::start(pg, &config, &server)?;
+    let (original_server, origin) = http_server::start(pg, &config, &server)?;
     let http = reqwest::Client::builder()
         .timeout(Duration::from_secs(3))
         .build()?;
     let verifier = Ed25519Verifier::new(HashMap::from([("server".into(), server.verifying_key())]));
     let operator = Ed25519Signer::new("operator".into(), operator);
     let source = Ed25519Signer::new("source".into(), source);
-    let call = |op: Value| {
-        let (http, operator, verifier, origin) = (&http, &operator, &verifier, &origin);
+    let call = |origin: String, op: Value| {
+        let (http, operator, verifier) = (&http, &operator, &verifier);
         async move {
             let input=json!({"schema":"billium.history.operation.v1","sellerRef":"seller-a","environment":"test","installationRef":"target","operation":op}).to_string();
             let response = http
@@ -82,36 +82,103 @@ async fn frozen_tail_resume_and_reconcile() -> Result<(), Box<dyn Error>> {
     }
     let signed =
         json!({"signature":sign_json(&source,archive.to_string().as_bytes())?,"document":archive});
-    let (status, preview) = call(json!({"kind":"preview","archive":signed})).await?;
+    let (status, preview) =
+        call(origin.clone(), json!({"kind":"preview","archive":signed})).await?;
     assert_eq!(status, 200, "{preview}");
     assert_eq!(preview["archiveDigest"], golden["archiveDigest"]);
     let batch = json!({"batchId":"batch-1","archiveDigest":golden["archiveDigest"]});
-    let (status, snapshot) = call(json!({"kind":"apply","batch":batch,"archive":signed})).await?;
+    let (status, snapshot) = call(
+        origin.clone(),
+        json!({"kind":"apply","batch":batch,"archive":signed}),
+    )
+    .await?;
     assert_eq!(status, 200, "{snapshot}");
     let query = json!({"kind":"reconcile","batch":batch});
-    assert_ne!(call(query.clone()).await?.0, 200);
+    assert_ne!(call(origin.clone(), query.clone()).await?.0, 200);
+    drop(original_server);
+    let mut baseline = original.begin_read(&scope).await?;
+    let count: i64 = sqlx::query_scalar("SELECT count(*) FROM billium_history_archive")
+        .fetch_one(baseline.conn())
+        .await?;
+    assert_eq!(count, 1);
+    baseline.commit().await?;
+    let backup_started = Instant::now();
+    // Use PG 19 client tools against this fixture only. Restore into an empty database.
+    let restored = reqwest::Url::parse(&pg.admin_url())?.join("/history_restore")?;
+    let backup = std::process::Command::new("docker")
+        .args([
+            "run",
+            "--rm",
+            "--network",
+            "host",
+            "postgres:19.0-trixie",
+            "sh",
+            "-ec",
+            r#"pg_dump -Fc -f /tmp/history.dump "$1"
+               psql -X -v ON_ERROR_STOP=1 "$1" -c 'CREATE DATABASE history_restore'
+               pg_restore --exit-on-error --single-transaction -d "$2" /tmp/history.dump"#,
+            "restore",
+            &pg.admin_url(),
+            restored.as_str(),
+        ])
+        .output()?;
+    assert!(
+        backup.status.success(),
+        "{}",
+        String::from_utf8_lossy(&backup.stderr)
+    );
+    pg.restart()?;
+    let restore_time = backup_started.elapsed();
+    let (_restored_server, origin) = http_server::start_at(restored.as_str(), &config, &server)?;
+    let mut app_url = restored;
+    app_url
+        .set_username("billium_app")
+        .map_err(|_| "invalid role")?;
+    let pool = sqlx::PgPool::connect(app_url.as_str()).await?;
+    let store =
+        billium_store_pg::PgStore::new(pool, billium_store_pg::BillingSchema::new("billing_test")?);
     let resume = json!({"kind":"resume","batch":batch});
-    let (status, first) = call(resume.clone()).await?;
+    let (left, right) = tokio::try_join!(
+        call(origin.clone(), resume.clone()),
+        call(origin.clone(), resume.clone())
+    )?;
+    let ((status, first), (other_status, duplicate)) = if left.1["replayed"] == false {
+        (left, right)
+    } else {
+        (right, left)
+    };
+    assert_eq!(other_status, 200, "{duplicate}");
+    assert_eq!(first["replayed"], false);
+    assert_eq!(duplicate["replayed"], true);
+    assert_eq!(duplicate["receiptId"], first["receiptId"]);
     assert_eq!(status, 200, "{first}");
     assert_eq!(
         first["result"]["body"]["snapshotReceipt"],
         snapshot["receiptId"]
     );
     assert_eq!(first["result"]["body"]["report"], golden["report"]);
-    let (status, replay) = call(resume).await?;
+    let (status, replay) = call(origin.clone(), resume).await?;
     assert_eq!(status, 200);
     assert_eq!(replay["receiptId"], first["receiptId"]);
     assert_eq!(replay["replayed"], true);
-    assert_eq!(call(query).await?, (200, golden["report"].clone()));
+    assert_eq!(
+        call(origin.clone(), query).await?,
+        (200, golden["report"].clone())
+    );
     let mut bad = batch;
     bad["archiveDigest"] = json!("wrong");
-    assert_eq!(call(json!({"kind":"resume","batch":bad})).await?.0, 409);
+    assert_eq!(
+        call(origin.clone(), json!({"kind":"resume","batch":bad}))
+            .await?
+            .0,
+        409
+    );
     let mut tx = store.begin_read(&scope).await?;
     let counts:(i64,i64,i64)=sqlx::query_as("SELECT (SELECT count(*) FROM billium_history_row),
         (SELECT count(*) FROM billium_idempotency_receipt),(SELECT count(*) FROM billium_outbox_event)")
         .fetch_one(tx.conn()).await?;
     assert_eq!(counts, (11, 2, 2));
     tx.commit().await?;
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() - restore_time < Duration::from_secs(5));
     Ok(())
 }

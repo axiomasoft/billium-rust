@@ -4,7 +4,8 @@ From a clean candidate checkout, build the adapter and write the report outside 
 
 ```sh
 cargo build --locked -p billium-testkit --bin billium-conformance
-python3 conformance/release_parity.py --donor "$BILLIUM_DONOR" --aifina "$AIFINA_DONOR" \
+python3 "$BILLIUM_DONOR/conformance/consumers/bridge/run.py" --boundary loopback --suite all --report /tmp/billium-ct.json
+python3 conformance/release_parity.py --ct-report /tmp/billium-ct.json --donor "$BILLIUM_DONOR" --aifina "$AIFINA_DONOR" \
     --dart "$DART_VM" --rust-adapter "${CARGO_TARGET_DIR:-target}/debug/billium-conformance" \
     > /tmp/billium-release-parity.json
 ```
@@ -19,7 +20,7 @@ Use a prepared Billium checkout at `a3910f4407d253e0277cb75ee8fb3abe20a08654` wi
 | Historical readback through PG 19 | The existing `billium-server` test `history_recovery` exercises signed preview/apply/resume/reconcile through the real HTTP entry point and verifies the recovered rows against the frozen-tail golden. Run it separately with `cargo test --locked -p billium-server --test history_recovery`. |
 | Archived PHP and Dart clients | The pinned upstream `conformance/compatibility/run.py --matrix conformance/compatibility/matrix.json` passed 89 transport steps, 40 P2 artifact steps, and 18 baseline `2026-10` steps. Run it in a disposable copy because it resolves Dart dependencies. |
 
-The report includes the pinned source readiness gate IDs still pending. Crash/replay, provider outage, parallel tenants, backup restore, performance, E2E-21/F14 and independent review remain tracked in `TECH_DEBT.md`.
+The report verifies each step of CT-01 through CT-20 against the pinned PHP loopback corpus, including response loss, recovery, provisioning outage and authority routing. It records pending upstream readiness gates separately. E2E-21/F14, live provider qualification and independent release reviews require external evidence.
 
 | Cutover evidence | Source and entry point |
 |---|---|

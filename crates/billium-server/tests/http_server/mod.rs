@@ -20,9 +20,17 @@ pub(super) fn start(
     config: &Value,
     server_key: &SigningKey,
 ) -> Result<(Server, String), Box<dyn Error>> {
+    start_at(&pg.admin_url(), config, server_key)
+}
+
+pub(super) fn start_at(
+    database: &str,
+    config: &Value,
+    server_key: &SigningKey,
+) -> Result<(Server, String), Box<dyn Error>> {
     let file = tempfile::NamedTempFile::new()?;
     std::fs::write(file.path(), config.to_string())?;
-    let mut url = reqwest::Url::parse(&pg.admin_url())?;
+    let mut url = reqwest::Url::parse(database)?;
     url.set_username("billium_app")
         .map_err(|_| "invalid PG URL")?;
     url.set_password(Some("fixture"))

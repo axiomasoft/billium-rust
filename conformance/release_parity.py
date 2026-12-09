@@ -88,12 +88,58 @@ def owners(raw):
     return result, migrations
 
 
+def selected(value, selector):
+    for key in selector.split("."):
+        if key == "#":
+            value = len(value)
+        else:
+            value = value[int(key) if isinstance(value, list) else key]
+    return value
+
+
+def ct_evidence(donor, source_sha, report_path, row):
+    checker = donor / "conformance/consumers/bridge/check-report.py"
+    subprocess.run([sys.executable, checker, "--report", report_path], check=True,
+                   stdout=sys.stderr)
+    report = json.loads(report_path.read_bytes())
+    if (report["boundary"] != "loopback" or report["status"] != "passed"
+            or report["producer"]["commitHash"] != source_sha
+            or report["consumer"]["commitHash"] != source_sha):
+        raise ValueError("expected a passing loopback run at the pinned producer and consumer SHA")
+    cases = {case["id"]: case for case in report["results"]}
+    for number in range(1, 21):
+        scenario = f"CT-{number:02}"
+        path = f"fixtures/integration/consumer/vectors/{scenario}.json"
+        fixture = json.loads(pinned(donor, source_sha, path))
+        case = cases[scenario]
+        if case["status"] != "pass":
+            raise ValueError(f"{scenario}: incomplete loopback run")
+        context = {"specHash": report["consumer"]["specHash"]}
+        for step, evidence in zip(fixture["steps"], case["transcript"], strict=True):
+            if (step["name"], step["op"], step["target"]) != (
+                    evidence["step"], evidence["op"], evidence["target"]):
+                raise ValueError(f"{scenario}: transcript differs from the pinned steps")
+            expected = {
+                selector: selected(context, value["$ref"])
+                if isinstance(value, dict) and set(value) == {"$ref"} else value
+                for selector, value in step["expect"].items()
+            }
+            actual = {selector: selected(evidence["observed"], selector) for selector in expected}
+            context[step["name"]] = evidence["observed"]
+            result = row("php-loopback", report["consumer"]["specRevision"],
+                         f"{scenario}/{step['name']}", expected, actual, [path],
+                         input_revision=report["producer"]["specRevision"])
+            result.update(boundary=evidence["boundary"], evidence_class=evidence["evidence_class"])
+            yield result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--donor", type=Path, required=True)
     parser.add_argument("--aifina", type=Path, required=True)
     parser.add_argument("--rust-adapter", type=Path, required=True)
     parser.add_argument("--dart", default="dart", help="standalone Dart VM executable")
+    parser.add_argument("--ct-report", type=Path, required=True, help="pinned consumer loopback transcript")
     args = parser.parse_args()
     donor = args.donor.resolve()
     adapter = args.rust_adapter.resolve()
@@ -185,6 +231,8 @@ def main():
     ):
         rows.append(row("rust-catalog", SPEC, scenario, expected, actual, [path]))
 
+    rows.extend(ct_evidence(donor, source_sha, args.ct_report, row))
+
     readiness_path = "conformance/integration-readiness.json"
     readiness = json.loads(pinned(donor, source_sha, readiness_path))
     open_gates = [gate["id"] for gate in readiness["gates"] if gate["state"] == "pending"]
@@ -201,6 +249,7 @@ def main():
             for client in ("php", "dart")
         },
         "source_inputs": {path: sha256(pinned(donor, source_sha, path)) for path in inputs},
+        "ct_report_digest": sha256(args.ct_report.read_bytes()),
         "open_upstream_gates": open_gates, "rows": rows,
     }
     print(json.dumps(report, ensure_ascii=False, indent=2))

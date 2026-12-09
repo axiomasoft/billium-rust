@@ -33,7 +33,7 @@ const DIGEST: &str = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 const DOCUMENT: &str = "doc_01J00000000000000000000001";
 
 struct Provider {
-    signer: Ed25519Signer,
+    signer: Mutex<Ed25519Signer>,
     verifier: Ed25519Verifier,
     calls: Mutex<Vec<Value>>,
 }
@@ -111,7 +111,7 @@ async fn partner(
         .unwrap()
         .canonical_bytes()
         .unwrap();
-    let signature = sign_json(&provider.signer, &raw).unwrap();
+    let signature = sign_json(&*provider.signer.lock().unwrap(), &raw).unwrap();
     (
         [
             (WIRE_SIGNATURE_HEADER, signature.as_str()),
@@ -249,7 +249,7 @@ async fn rotation_keeps_the_frozen_payment_and_renderer_bindings() -> Result<(),
         Ed25519Verifier::new(HashMap::from([(kid.into(), key.verifying_key())]))
     };
     let provider = Arc::new(Provider {
-        signer: Ed25519Signer::new("provider".into(), provider_key.clone()),
+        signer: Mutex::new(Ed25519Signer::new("provider".into(), provider_key.clone())),
         verifier: endpoint_verifier("server", &server_key),
         calls: Mutex::new(Vec::new()),
     });
@@ -313,8 +313,58 @@ async fn rotation_keeps_the_frozen_payment_and_renderer_bindings() -> Result<(),
     );
 
     drop(server);
+    let restart_started = Instant::now();
+    pg.restart()?;
+    let restart_time = restart_started.elapsed();
     config["host_spi"]["payment"]["active"] = json!("v2");
     config["host_spi"]["rendering"]["active"] = json!("v2");
+    let successor_key = SigningKey::from_bytes(&[39; 32]);
+    let successor_endpoint = json!({"url":url,"kid":"successor",
+        "public_key":hex::encode(successor_key.verifying_key().as_bytes())});
+    *provider.signer.lock().unwrap() = Ed25519Signer::new("successor".into(), successor_key);
+    config["host_spi"]["payment"]["writer"] = successor_endpoint.clone();
+    config["host_spi"]["rendering"]["storage"] = successor_endpoint.clone();
+    for version in ["v1", "v2"] {
+        config["host_spi"]["payment"]["drivers"][version]["endpoint"] = successor_endpoint.clone();
+        config["host_spi"]["rendering"]["renderers"][version]["endpoint"] =
+            successor_endpoint.clone();
+    }
+    let mut laravel = None;
+    if std::env::var("BILLIUM_HOST_SPI_CLIENT").as_deref() == Ok("laravel") {
+        let address = std::net::TcpListener::bind("127.0.0.1:0")?.local_addr()?;
+        let child = std::process::Command::new("php")
+            .args([
+                "-S",
+                &address.to_string(),
+                concat!(
+                    env!("CARGO_MANIFEST_DIR"),
+                    "/../../conformance/clients/laravel/host-spi.php"
+                ),
+            ])
+            .env("BILLIUM_FIXTURE_PROVIDER", &url)
+            .env("BILLIUM_SPI_TENANT_REF", support::TENANT)
+            .env("BILLIUM_INSTALLATION_REF", "inst-test")
+            .env("BILLIUM_SELLER_REF", "seller-a")
+            .env("BILLIUM_ENVIRONMENT", "test")
+            .env("BILLIUM_SPI_NAMESPACE", "checkout")
+            .env("BILLIUM_SPI_KID", "successor")
+            .env("BILLIUM_SPI_SEED", hex::encode([39; 32]))
+            .env("BILLIUM_SERVER_KID", "server")
+            .env(
+                "BILLIUM_SERVER_PUBLIC_KEY",
+                hex::encode(server_key.verifying_key().as_bytes()),
+            )
+            .spawn()?;
+        laravel = Some(http_server::Server(child));
+        tokio::time::timeout(Duration::from_secs(3), async {
+            while tokio::net::TcpStream::connect(address).await.is_err() {
+                tokio::time::sleep(Duration::from_millis(10)).await;
+            }
+        })
+        .await?;
+        config["host_spi"]["payment"]["drivers"]["v1"]["endpoint"]["url"] =
+            json!(format!("http://{address}/billium/host-spi/v1"));
+    }
     let (_server, origin) = http_server::start(pg, &config, &server_key)?;
     client.origin = origin;
     client
@@ -382,7 +432,8 @@ async fn rotation_keeps_the_frozen_payment_and_renderer_bindings() -> Result<(),
         "host SPI smoke completed in {:.3?} after fixture setup",
         start.elapsed()
     );
-    assert!(start.elapsed() < Duration::from_secs(5));
+    assert!(start.elapsed() - restart_time < Duration::from_secs(5));
+    drop(laravel);
     partner_task.abort();
     Ok(())
 }

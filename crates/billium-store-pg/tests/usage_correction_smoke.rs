@@ -51,26 +51,13 @@ const NOW: &str = "2026-11-15T00:00:00Z";
 
 #[path = "support/usage_host.rs"]
 mod usage_host;
-use usage_host::Host;
+use usage_host::{Host, submission};
 
 fn command<C>(n: u64, input: C) -> Result<ScheduleCommand<C>, Box<dyn Error>> {
     Ok(ScheduleCommand {
         id: ledger::id(n)?,
         received_at: NOW.parse()?,
         input,
-    })
-}
-
-fn submission(n: u64, fact_id: &str, quantity: &str) -> Result<SubmitUsage, Box<dyn Error>> {
-    let mut fact: serde_json::Value = serde_json::from_slice(FACT)?;
-    fact["factId"] = fact_id.into();
-    fact["value"]["quantity"] = quantity.into();
-    fact["receivedAt"] = NOW.into();
-    fact["digest"] = digest(&fact, "digest")?.into();
-    Ok(SubmitUsage {
-        id: ledger::id(n)?,
-        received_at: NOW.parse()?,
-        original: serde_json::to_vec(&fact)?,
     })
 }
 
