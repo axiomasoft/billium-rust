@@ -21,7 +21,7 @@
 | P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](plan/phases/phase-02-ledger/P2.3-settlements.md) | M1-Core | [PENDING] | — | — |
 | P2.4a | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
 | P2.4b | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
-| P3.1a | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [PENDING] | — | — |
+| P3.1a | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [DONE] | [PASS-1: CORE] | `fced39b57756` |
 | P3.1b | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [PENDING] | — | — |
 | P3.2a | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [PENDING] | — | — |
 | P3.2b | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [PENDING] | — | — |
