@@ -2,7 +2,7 @@ use billium_core::{CurrencyCode, Money, MoneyWire, ProblemCode, decimal_i64};
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-pub(crate) const OPS: [&str; 2] = ["money.parse", "money.format"];
+pub(crate) const OPS: &[&str] = &["money.parse", "money.format"];
 
 #[derive(Deserialize)]
 pub(crate) struct Step {
@@ -22,6 +22,7 @@ struct FormatArgs {
 pub(crate) enum Output {
     Parsed { ok: Money },
     Formatted { ok: Formatted },
+    Evidence { ok: crate::parity::Evidence },
     Error { error: Failure },
 }
 
@@ -36,8 +37,13 @@ pub(crate) struct Failure {
 }
 
 impl Step {
-    pub(crate) fn execute(self) -> Output {
-        self.run().unwrap_or_else(|code| Output::Error {
+    pub(crate) fn execute(self, ops: &[&str]) -> Output {
+        let result = if ops.contains(&self.op.as_str()) {
+            self.run()
+        } else {
+            Err(ProblemCode::ValidationInvalid)
+        };
+        result.unwrap_or_else(|code| Output::Error {
             error: Failure { code },
         })
     }
@@ -65,7 +71,7 @@ impl Step {
                     },
                 })
             }
-            _ => Err(ProblemCode::ValidationInvalid),
+            _ => crate::parity::run(&self.op, self.args).map(|ok| Output::Evidence { ok }),
         }
     }
 }

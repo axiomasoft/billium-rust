@@ -5,7 +5,7 @@ use std::io::{BufRead, Write};
 use billium_core::scan_json_strict;
 use serde::{Deserialize, Serialize, de::IgnoredAny};
 
-use crate::money::{OPS, Output, Step};
+use crate::money::{Output, Step};
 
 #[derive(Deserialize)]
 #[serde(tag = "type", rename_all = "lowercase", deny_unknown_fields)]
@@ -31,7 +31,7 @@ enum Reply {
     Ready {
         adapter: &'static str,
         spec_rev: &'static str,
-        ops: [&'static str; 2],
+        ops: &'static [&'static str],
     },
     Ok,
     Result {
@@ -46,7 +46,11 @@ enum State {
     Running,
 }
 
-pub(crate) fn serve(input: impl BufRead, mut output: impl Write) -> Result<(), Box<dyn Error>> {
+pub(crate) fn serve(
+    input: impl BufRead,
+    mut output: impl Write,
+    ops: &'static [&'static str],
+) -> Result<(), Box<dyn Error>> {
     let mut state = State::Start;
     for line in input.lines() {
         let request = scan_json_strict(line?.as_bytes())?.decode::<Request>()?;
@@ -56,7 +60,7 @@ pub(crate) fn serve(input: impl BufRead, mut output: impl Write) -> Result<(), B
                 Reply::Ready {
                     adapter: "rust",
                     spec_rev: "2027-01",
-                    ops: OPS,
+                    ops,
                 }
             }
             (State::Configure, Request::Config { profile }) if profile == "rust" => {
@@ -68,7 +72,7 @@ pub(crate) fn serve(input: impl BufRead, mut output: impl Write) -> Result<(), B
             {
                 Reply::Result {
                     id,
-                    outputs: script.into_iter().map(Step::execute).collect(),
+                    outputs: script.into_iter().map(|step| step.execute(ops)).collect(),
                 }
             }
             (_, Request::Stop) => return Ok(()),

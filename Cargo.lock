@@ -375,6 +375,7 @@ name = "billium-testkit"
 version = "0.1.0"
 dependencies = [
  "billium-core",
+ "billium-platform",
  "serde",
  "serde_json",
  "serde_json_canonicalizer",

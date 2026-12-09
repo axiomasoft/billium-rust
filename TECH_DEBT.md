@@ -148,3 +148,8 @@
 
 - [PASS-2] P7.2b · crates/billium-server/tests/host_spi.rs:1 · §6b.3. Exercise callback loss/redelivery, missing bindings, signing key rotation and two tenants through real Laravel DI and Rust. Extend PG 19 coverage for concurrent dispatch recovery, lost replies, restarts and cross-tenant FORCE RLS.
 - [PASS-2] P7.2b · plan/phases/phase-07-delivery/P7.2-laravel-bridge.md:91 · §6b.4. Independent reviewer reproduces §5b at the candidate SHA and records the result.
+
+- [PASS-2] P8.2 · conformance/release_parity.py:26 · §6.3. Add crash/replay and provider-outage evidence to the shared CT corpus. Keep live provider and external qualification gates open until their owners supply evidence.
+- [PASS-2] P8.2 · crates/billium-server/tests/history_recovery.rs:20 · §6.3. Run parallel tenants under PG 19 FORCE RLS, backup/restore and throughput comparisons at equal load against the pinned source.
+- [PASS-2] P8.2 · conformance/import/parity.md:1 · §6.3. Close E2E-21/F14 with both sides' criteria. Compare the historical migration and N / N−1 client corpora through both live servers beyond the fast codec, profile and ownership checks.
+- [PASS-2] P8.2 · plan/phases/phase-08-migration/P8.2-parity-gate.md:1 · §6.4. Independent reviewer reproduces §5 on the candidate SHA and records the result.

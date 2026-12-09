@@ -1,0 +1,38 @@
+{
+  "source": "packages/core/tests/Unit/Modules/ModuleCompositionTest.php::test_every_supported_composition_has_a_valid_example",
+  "basePorts": [
+    "AuthContext", "SellerContext", "AuthorizationVerdict",
+    "FinancialSessionAdmission", "FinancialAuthorityEvidence"
+  ],
+  "executionPorts": [
+    "PaymentDrivers", "WriterAdmission", "PaymentObservationSink", "DispatchEgress",
+    "MerchantCredentials", "ProviderAbsenceVerifier", "ExecutionOriginResolver",
+    "AdapterQualification", "ExecutionReadiness", "CollectionConsentGuard"
+  ],
+  "profiles": [
+    {
+      "id": "embedded-commerz", "server": false, "execution": false,
+      "enabled": ["platform", "ledger", "usage", "rating", "schedule", "documents"],
+      "ports": ["DocumentRenderer"],
+      "expected_order": ["platform", "ledger", "usage", "rating", "schedule", "documents"]
+    },
+    {
+      "id": "ledger-only", "server": true, "execution": false,
+      "enabled": ["platform", "ledger", "documents"],
+      "ports": ["DocumentRenderer"],
+      "expected_order": ["platform", "ledger", "documents"]
+    },
+    {
+      "id": "standalone-billium", "server": false, "execution": true,
+      "enabled": ["platform", "ledger", "execution", "collection"],
+      "ports": [],
+      "expected_order": ["platform", "ledger", "execution", "collection"]
+    },
+    {
+      "id": "remote-billium", "server": true, "execution": true,
+      "enabled": ["platform", "ledger", "execution"],
+      "ports": [],
+      "expected_order": ["platform", "ledger", "execution"]
+    }
+  ]
+}
