@@ -1,0 +1,172 @@
+openapi: 3.1.0
+info:
+  title: Billium fiscal execution
+  version: '1'
+  description: Mounted by billium_api::router_with_fiscal for a host-bound seller and execution namespace.
+paths:
+  /billium/v1/sellers/{sellerRef}/fiscal-commands:
+    parameters: [{ $ref: '#/components/parameters/Seller' }, { $ref: '#/components/parameters/Signature' }]
+    post:
+      operationId: fiscalCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CommandEnvelope'
+                - properties:
+                    schema: { const: execution.fiscal.command.v1 }
+                    command:
+                      oneOf:
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: prepare }
+                            input: { $ref: '#/components/schemas/Attempt' }
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: configure }
+                            input:
+                              type: object
+                              required: [executionProfile, operation, version, route]
+                              properties:
+                                executionProfile: { enum: [standalone-billium, remote-billium, embedded-commerz] }
+                                operation: { enum: [charge, capture, refund] }
+                                version: { type: integer, minimum: 1, maximum: 4294967295 }
+                                route:
+                                  oneOf:
+                                    - type: object
+                                      required: [route]
+                                      properties: { route: { enum: [none, projection_only] } }
+                                    - type: object
+                                      required: [route, driverId, contractVersion]
+                                      properties:
+                                        route: { enum: [fiscal_driver, psp_passthrough] }
+                                        driverId: { type: string }
+                                        contractVersion: { type: string }
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: correct }
+                            input:
+                              type: object
+                              required: [parentRef, revision, money, reason]
+                              properties:
+                                parentRef: { $ref: '#/components/schemas/Intent' }
+                                revision: { type: integer, minimum: 1, maximum: 4294967295 }
+                                money: { $ref: '#/components/schemas/Money' }
+                                reason: { type: string }
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: project }
+                            input:
+                              type: object
+                              required: [attemptRef, money, receiptRef, evidenceRef]
+                              properties:
+                                attemptRef: { $ref: '#/components/schemas/Attempt' }
+                                money: { $ref: '#/components/schemas/Money' }
+                                receiptRef: { type: string }
+                                evidenceRef: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        default: { $ref: '#/components/responses/Problem' }
+  /billium/v1/sellers/{sellerRef}/fiscal-work:
+    parameters: [{ $ref: '#/components/parameters/Seller' }, { $ref: '#/components/parameters/Signature' }]
+    post:
+      operationId: fiscalWork
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/CommandEnvelope'
+                - properties:
+                    schema: { const: execution.fiscal.work.v1 }
+                    command:
+                      oneOf:
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: register }
+                            input: { $ref: '#/components/schemas/Intent' }
+                        - type: object
+                          required: [operation]
+                          properties:
+                            operation: { const: lookupDue }
+                        - type: object
+                          required: [operation, input]
+                          properties:
+                            operation: { const: callback }
+                            input:
+                              type: object
+                              required: [intent_ref, archive_ref]
+                              properties:
+                                intent_ref: { $ref: '#/components/schemas/Intent' }
+                                archive_ref: { type: string }
+      responses:
+        '200': { $ref: '#/components/responses/Receipt' }
+        default: { $ref: '#/components/responses/Problem' }
+  /billium/v1/sellers/{sellerRef}/fiscal-read:
+    parameters: [{ $ref: '#/components/parameters/Seller' }, { $ref: '#/components/parameters/Signature' }]
+    post:
+      operationId: readFiscalIntent
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Scope'
+                - required: [schema, intentId]
+                  properties:
+                    schema: { const: execution.fiscal.read.v1 }
+                    intentId: { $ref: '#/components/schemas/Intent' }
+                    digest: { type: string, pattern: '^sha256:[a-f0-9]{64}$' }
+      responses:
+        '200': { description: Signed intent and current outcome in execution.fiscal.read.v1 }
+        default: { $ref: '#/components/responses/Problem' }
+components:
+  parameters:
+    Seller:
+      name: sellerRef
+      in: path
+      required: true
+      schema: { type: string }
+    Signature:
+      name: X-Axioma-Wire-Signature
+      in: header
+      required: true
+      schema: { type: string }
+  responses:
+    Receipt: { description: Signed execution.fiscal.receipt.v1 with the scoped command receipt }
+    Problem: { description: Signed RFC 9457 problem }
+  schemas:
+    Scope:
+      type: object
+      required: [installationRef, sellerRef, environment]
+      properties:
+        installationRef: { type: string }
+        sellerRef: { type: string }
+        environment: { enum: [test, live] }
+    CommandEnvelope:
+      allOf:
+        - $ref: '#/components/schemas/Scope'
+        - required: [schema, idempotencyKey, command]
+          properties:
+            idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+    Attempt:
+      type: string
+      pattern: '^att_[0-7][0-9A-HJKMNP-TV-Z]{25}$'
+    Intent:
+      type: string
+      pattern: '^fis_[0-7][0-9A-HJKMNP-TV-Z]{25}$'
+    Money:
+      type: object
+      required: [minor, currency]
+      properties:
+        minor: { type: string, pattern: '^[1-9][0-9]{0,18}$' }
+        currency: { type: string, pattern: '^[A-Z]{3}$' }

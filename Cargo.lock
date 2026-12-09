@@ -129,6 +129,7 @@ dependencies = [
  "axum",
  "billium-core",
  "billium-documents",
+ "billium-execution",
  "billium-ledger",
  "billium-platform",
  "billium-ports",

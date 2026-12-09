@@ -115,3 +115,6 @@
 
 - [PASS-2] P6.1a §6a.3 — `crates/billium-finbridge/src/application/mod.rs:1`. Reproduce vector 009 redelivery at 99012 and same-ref changed economics at 99013, including the consumer's PAYLOAD_CONFLICT_SAME_FACT_REF classification.
 - [PASS-2] P6.1a §6a.4 — `plan/phases/phase-06-finbridge/P6.1-accounting-facts.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
+- [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/work.rs:17`. Проверить потерю ответа, поздний и повторный callback, коррекцию и повтор lookup по неизменному external ID. Воспроизвести рестарт и конкуренцию claim/finish на PG 19, усилить backoff и проверить изоляцию tenant/seller/namespace под FORCE RLS.
+- [PASS-2] P5.3 §6.3 — `crates/billium-store-pg/src/adapters/execution/fiscal/commands.rs:122`. Сверить исключительные эффекты и provenance, независимые версии политики коррекции и проекцию внешних подтверждений с закреплёнными PHP-сценариями.
+- [PASS-2] P5.3 §6.4 — `plan/phases/phase-05-execution/P5.3-fiscal.md:66`. Независимый ревьюер воспроизводит §5 на SHA кандидата и прикладывает SHA, команду и итог.

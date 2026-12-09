@@ -61,6 +61,24 @@ pub(super) async fn claim(
     decode(row, true).map(Some)
 }
 
+pub(super) async fn completed_by_key(
+    tx: &mut TenantTx,
+    kind: &str,
+    key: &str,
+) -> Result<Option<CommandReceipt>, ProblemCode> {
+    sqlx::query(
+        "SELECT id,result FROM billium_idempotency_receipt
+        WHERE command_kind=$1 AND command_key=$2 AND outcome<>'in_progress'",
+    )
+    .bind(kind)
+    .bind(key)
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(unavailable)?
+    .map(|row| decode(row, true))
+    .transpose()
+}
+
 pub(super) async fn complete(
     tx: &mut TenantTx,
     command: &FinancialCommand,

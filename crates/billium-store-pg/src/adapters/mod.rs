@@ -1,7 +1,7 @@
 mod collection;
 pub use collection::{PgCollection, PgDunning};
 mod execution;
-pub use execution::{ExecutionContext, PgExecution, ReadReservation};
+pub use execution::{ExecutionContext, PgExecution, PgFiscal, ReadReservation};
 mod documents;
 pub use documents::{PgDocumentRendering, PgDocuments};
 mod observations;

@@ -4,7 +4,7 @@ mod adapters;
 mod application;
 
 /// Production entry point shared by the standalone server and embedded hosts.
-pub use adapters::{router, router_with_documents};
+pub use adapters::{router, router_with_documents, router_with_fiscal};
 use billium_store_pg::{ObservationContext, PgStore};
 use billium_wire::{Ed25519Signer, Ed25519Verifier};
 

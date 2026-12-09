@@ -143,6 +143,11 @@ pub async fn migrate_platform(
             "original attempt reconciliation",
             include_str!("../../../../migrations/execution/0023_reconciliation.sql"),
         ),
+        (
+            26,
+            "fiscal policies, receipts and evidence",
+            include_str!("../../../../migrations/execution/0026_fiscal.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

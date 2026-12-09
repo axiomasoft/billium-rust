@@ -1,4 +1,7 @@
 mod documents;
+mod fiscal;
+
+pub use fiscal::router_with_fiscal;
 
 use crate::{LedgerHost, application::BODY_LIMIT};
 use axum::{
@@ -134,12 +137,14 @@ async fn seller(
     State(host): State<Arc<LedgerHost>>,
     Path(seller): Path<String>,
     documents: Option<Extension<Arc<PgDocumentRendering>>>,
+    fiscal: Option<Extension<Arc<fiscal::FiscalHost>>>,
     req: Request,
 ) -> Response {
     let documents = documents.as_ref().map(|extension| extension.0.as_ref());
-    let outcome = handle(&host, &seller, documents, req).await;
+    let fiscal = fiscal.as_ref().map(|extension| extension.0.as_ref());
+    let outcome = handle(&host, &seller, documents, fiscal, req).await;
     let mut response = signed_response(&host, outcome);
-    if documents.is_some() {
+    if documents.is_some() || fiscal.is_some() {
         response.headers_mut().insert(
             header::CACHE_CONTROL,
             header::HeaderValue::from_static("no-store"),
@@ -152,6 +157,7 @@ async fn handle(
     host: &LedgerHost,
     seller: &str,
     documents: Option<&PgDocumentRendering>,
+    fiscal: Option<&fiscal::FiscalHost>,
     req: Request,
 ) -> Outcome {
     let sig = signature(&req)?.to_owned();
@@ -163,6 +169,9 @@ async fn handle(
         .is_some_and(|s| s.eq_ignore_ascii_case("application/json"));
     let expected = match req.uri().path().rsplit('/').next() {
         Some("observations") => "payment.observation.v1",
+        Some("fiscal-commands") => "execution.fiscal.command.v1",
+        Some("fiscal-work") => "execution.fiscal.work.v1",
+        Some("fiscal-read") => "execution.fiscal.read.v1",
         Some("document-commands") => "documents.command.v1",
         Some("queries") => "billium.query.v1",
         _ => "receipt.find.v1",
@@ -201,7 +210,10 @@ async fn handle(
     if let Some(fields) = body.as_object() {
         let specific = match expected {
             "billium.query.v1" => Some(["selector", "query"]),
-            "documents.command.v1" => Some(["command", "idempotencyKey"]),
+            "documents.command.v1" | "execution.fiscal.command.v1" | "execution.fiscal.work.v1" => {
+                Some(["command", "idempotencyKey"])
+            }
+            "execution.fiscal.read.v1" => Some(["intentId", "digest"]),
             "receipt.find.v1" => Some(["receiptRef", "digest"]),
             _ => None,
         };
@@ -228,6 +240,9 @@ async fn handle(
                     .map_err(|_| ProblemCode::LookupUnavailable)?,
             )
             .await
+        }
+        "execution.fiscal.command.v1" | "execution.fiscal.work.v1" | "execution.fiscal.read.v1" => {
+            fiscal::handle(host, fiscal, expected, &body).await
         }
         "documents.command.v1" => documents::dispatch(host, documents, &body).await,
         "billium.query.v1" if body["query"] == "readRender" => {

@@ -84,3 +84,6 @@ pub struct DispatchPayment {
     /// Independent candidate for outcome persistence.
     pub outcome_id: PrefixedUlid,
 }
+
+mod fiscal;
+pub use fiscal::*;
