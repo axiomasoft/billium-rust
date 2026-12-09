@@ -1,6 +1,8 @@
+mod documents;
+
 use crate::{LedgerHost, application::BODY_LIMIT};
 use axum::{
-    Router,
+    Extension, Router,
     body::to_bytes,
     extract::{Path, Request, State},
     http::{StatusCode, header},
@@ -8,12 +10,28 @@ use axum::{
     routing::{get, post},
 };
 use billium_core::{PrefixedUlid, ProblemCode, ProblemDetails, scan_json_strict};
+use billium_store_pg::PgDocumentRendering;
 use billium_wire::{WIRE_SIGNATURE_HEADER, sign_json, verify_json};
 use serde_json::{Value, json};
 use std::sync::Arc;
 
 /// Mount the complete ledger-only profile with a single principal's verified host grant.
 pub fn router(host: LedgerHost) -> Router {
+    ledger_routes().with_state(Arc::new(host))
+}
+
+/// Mount signed document commands and readRender for an embedded document host.
+pub fn router_with_documents(host: LedgerHost, documents: PgDocumentRendering) -> Router {
+    ledger_routes()
+        .route(
+            "/billium/v1/sellers/{sellerRef}/document-commands",
+            post(seller),
+        )
+        .layer(Extension(Arc::new(documents)))
+        .with_state(Arc::new(host))
+}
+
+fn ledger_routes() -> Router<Arc<LedgerHost>> {
     Router::new()
         .route("/billium/live", get(metadata))
         .route("/billium/ready", get(metadata))
@@ -25,7 +43,6 @@ pub fn router(host: LedgerHost) -> Router {
             "/billium/v1/sellers/{sellerRef}/receipts/find",
             post(seller),
         )
-        .with_state(Arc::new(host))
 }
 
 type Outcome = Result<(u16, Value), ProblemDetails>;
@@ -116,13 +133,27 @@ fn depth(v: &Value) -> usize {
 async fn seller(
     State(host): State<Arc<LedgerHost>>,
     Path(seller): Path<String>,
+    documents: Option<Extension<Arc<PgDocumentRendering>>>,
     req: Request,
 ) -> Response {
-    let outcome = handle(&host, &seller, req).await;
-    signed_response(&host, outcome)
+    let documents = documents.as_ref().map(|extension| extension.0.as_ref());
+    let outcome = handle(&host, &seller, documents, req).await;
+    let mut response = signed_response(&host, outcome);
+    if documents.is_some() {
+        response.headers_mut().insert(
+            header::CACHE_CONTROL,
+            header::HeaderValue::from_static("no-store"),
+        );
+    }
+    response
 }
 
-async fn handle(host: &LedgerHost, seller: &str, req: Request) -> Outcome {
+async fn handle(
+    host: &LedgerHost,
+    seller: &str,
+    documents: Option<&PgDocumentRendering>,
+    req: Request,
+) -> Outcome {
     let sig = signature(&req)?.to_owned();
     let json_type = req
         .headers()
@@ -132,6 +163,7 @@ async fn handle(host: &LedgerHost, seller: &str, req: Request) -> Outcome {
         .is_some_and(|s| s.eq_ignore_ascii_case("application/json"));
     let expected = match req.uri().path().rsplit('/').next() {
         Some("observations") => "payment.observation.v1",
+        Some("document-commands") => "documents.command.v1",
         Some("queries") => "billium.query.v1",
         _ => "receipt.find.v1",
     };
@@ -169,6 +201,7 @@ async fn handle(host: &LedgerHost, seller: &str, req: Request) -> Outcome {
     if let Some(fields) = body.as_object() {
         let specific = match expected {
             "billium.query.v1" => Some(["selector", "query"]),
+            "documents.command.v1" => Some(["command", "idempotencyKey"]),
             "receipt.find.v1" => Some(["receiptRef", "digest"]),
             _ => None,
         };
@@ -186,17 +219,7 @@ async fn handle(host: &LedgerHost, seller: &str, req: Request) -> Outcome {
     match expected {
         "payment.observation.v1" => {
             let now = jiff::Timestamp::now();
-            let mut high = [0; 2];
-            getrandom::fill(&mut high).map_err(|_| ProblemCode::LookupUnavailable)?;
-            let key = PrefixedUlid::from_parts(
-                "ibx",
-                now.as_millisecond()
-                    .try_into()
-                    .map_err(|_| ProblemCode::LookupUnavailable)?,
-                u16::from_be_bytes(high),
-                getrandom::u64().map_err(|_| ProblemCode::LookupUnavailable)?,
-            )
-            .map_err(|_| ProblemCode::LookupUnavailable)?;
+            let key = request_id(now, "ibx")?;
             host.observe(
                 String::from_utf8(canonical).map_err(|_| ProblemCode::ValidationInvalid)?,
                 key.as_str(),
@@ -206,9 +229,25 @@ async fn handle(host: &LedgerHost, seller: &str, req: Request) -> Outcome {
             )
             .await
         }
+        "documents.command.v1" => documents::dispatch(host, documents, &body).await,
+        "billium.query.v1" if body["query"] == "readRender" => {
+            documents::read(host, documents, &body).await
+        }
         "billium.query.v1" => Ok((200, host.query(&body).await?)),
         _ => Ok((200, host.receipt(&body).await?)),
     }
+}
+
+fn request_id(now: jiff::Timestamp, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {
+    let mut high = [0; 2];
+    getrandom::fill(&mut high).map_err(|_| ProblemCode::LookupUnavailable)?;
+    let milliseconds = now
+        .as_millisecond()
+        .try_into()
+        .map_err(|_| ProblemCode::LookupUnavailable)?;
+    let low = getrandom::u64().map_err(|_| ProblemCode::LookupUnavailable)?;
+    PrefixedUlid::from_parts(prefix, milliseconds, u16::from_be_bytes(high), low)
+        .map_err(|_| ProblemCode::LookupUnavailable)
 }
 
 #[cfg(test)]

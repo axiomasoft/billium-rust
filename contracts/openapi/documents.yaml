@@ -1,0 +1,101 @@
+openapi: 3.1.0
+info:
+  title: Billium embedded document rendering
+  version: '1'
+  description: Mounted by billium_api::router_with_documents. Each request is authorized for the configured tenant, installation, seller and environment.
+paths:
+  /billium/v1/sellers/{sellerRef}/document-commands:
+    parameters: [{ $ref: '#/components/parameters/Seller' }, { $ref: '#/components/parameters/Signature' }]
+    post:
+      operationId: documentCommand
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Scope'
+                - type: object
+                  required: [schema, idempotencyKey, command]
+                  properties:
+                    schema: { const: documents.command.v1 }
+                    idempotencyKey: { type: string, minLength: 1, maxLength: 200 }
+                    command:
+                      type: object
+                      required: [operation, input]
+                      oneOf:
+                        - properties:
+                            operation: { const: requestRender }
+                            input:
+                              type: object
+                              required: [legalDocumentRef, template, renderer, locale]
+                              properties:
+                                legalDocumentRef: { type: string }
+                                template: { $ref: '#/components/schemas/Version' }
+                                renderer: { $ref: '#/components/schemas/Version' }
+                                locale: { type: string }
+                        - properties:
+                            operation: { const: recordDeliveryAttempt }
+                            input:
+                              type: object
+                              required: [renderRequestRef]
+                              properties:
+                                renderRequestRef: { type: string }
+      responses:
+        '200': { description: Signed documents.render.ready.v1 or documents.delivery.queued.v1 envelope }
+        default: { description: Signed RFC 9457 problem }
+  /billium/v1/sellers/{sellerRef}/queries:
+    parameters: [{ $ref: '#/components/parameters/Seller' }, { $ref: '#/components/parameters/Signature' }]
+    post:
+      operationId: readRender
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              allOf:
+                - $ref: '#/components/schemas/Scope'
+                - type: object
+                  required: [schema, query, selector]
+                  properties:
+                    schema: { const: billium.query.v1 }
+                    query: { const: readRender }
+                    selector:
+                      type: object
+                      required: [documentRef, templateId, locale]
+                      properties:
+                        documentRef: { type: string }
+                        templateId: { type: string }
+                        locale: { type: string }
+                        renderRequestRef: { type: string }
+                        ttlSeconds: { type: string, pattern: '^[1-9][0-9]{0,2}$', default: '300', description: Maximum lifetime is 900 seconds. }
+      responses:
+        '200': { description: Signed documents.render.read.v1 envelope with a scoped temporary URL and expiry }
+        default: { description: Signed RFC 9457 problem }
+components:
+  parameters:
+    Seller:
+      name: sellerRef
+      in: path
+      required: true
+      schema: { type: string }
+    Signature:
+      name: X-Axioma-Wire-Signature
+      in: header
+      required: true
+      schema: { type: string }
+  schemas:
+    Scope:
+      type: object
+      required: [installationRef, sellerRef, environment]
+      properties:
+        installationRef: { type: string }
+        sellerRef: { type: string }
+        environment: { enum: [test, live] }
+    Version:
+      type: object
+      required: [name, version, digest]
+      properties:
+        name: { type: string }
+        version: { type: string }
+        digest: { type: string, pattern: '^sha256:[0-9a-f]{64}$' }

@@ -51,3 +51,6 @@ pub struct IssueDocumentCreditNote {
     /// Ledger correction over the original invoice.
     pub ledger: IssueCreditNote,
 }
+
+mod render;
+pub use render::*;

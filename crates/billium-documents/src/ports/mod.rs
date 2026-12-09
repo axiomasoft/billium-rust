@@ -10,3 +10,6 @@ pub struct ReadNumberJournal {
     /// Series period whose journal is requested.
     pub period_key: String,
 }
+
+mod render;
+pub use render::*;

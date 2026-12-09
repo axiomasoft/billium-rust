@@ -1,5 +1,5 @@
 mod documents;
-pub use documents::PgDocuments;
+pub use documents::{PgDocumentRendering, PgDocuments};
 mod observations;
 pub use observations::*;
 mod receivables;

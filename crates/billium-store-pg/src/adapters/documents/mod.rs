@@ -1,5 +1,9 @@
 mod catalog;
 mod issue;
+mod render;
+mod render_workflow;
+
+pub use render_workflow::PgDocumentRendering;
 
 use std::{future::Future, marker::PhantomData};
 
@@ -9,7 +13,7 @@ use billium_documents::{
 };
 use billium_platform::{
     AppliedCommand, BusinessRefusal, CommandReceipt, FinancialCommand, FinancialOperation,
-    JsonObject,
+    JsonObject, OperationClass,
 };
 use billium_ports::{CommandBus, PortFuture, SemanticQuery};
 use serde::{Serialize, de::DeserializeOwned};
@@ -47,6 +51,7 @@ impl PgDocuments {
 
 trait DocumentMutation: Serialize + DeserializeOwned + Send + Sync + 'static {
     const KIND: &'static str;
+    const CLASS: OperationClass = OperationClass::NewIntent;
 
     fn apply(
         self,
@@ -60,6 +65,7 @@ struct Handler<C>(UtcTimestamp, PhantomData<C>);
 
 impl<C: DocumentMutation> FinancialOperation<TenantTx> for Handler<C> {
     const KIND: &'static str = C::KIND;
+    const CLASS: OperationClass = C::CLASS;
     const MODULES: &'static [&'static str] = &["platform", "ledger", "documents"];
 
     async fn apply(

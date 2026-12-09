@@ -32,7 +32,7 @@ struct Selector {
 }
 
 impl LedgerHost {
-    fn envelope(&self, schema: &str, mut fields: Value) -> Result<Value, ProblemCode> {
+    pub(crate) fn envelope(&self, schema: &str, mut fields: Value) -> Result<Value, ProblemCode> {
         let (_, installation, seller, environment) = self.context.financial.scope.parts();
         fields["schema"] = json!(schema);
         fields["installationRef"] = json!(installation);

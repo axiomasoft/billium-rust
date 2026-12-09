@@ -103,6 +103,11 @@ pub async fn migrate_platform(
             "linked original-period usage corrections",
             include_str!("../../../../migrations/schedule/0017_usage_corrections.sql"),
         ),
+        (
+            18,
+            "document rendering and delivery",
+            include_str!("../../../../migrations/documents/0016_rendering.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

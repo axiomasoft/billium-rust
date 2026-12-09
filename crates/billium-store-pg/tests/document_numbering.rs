@@ -5,6 +5,8 @@ mod active_session;
 mod ledger;
 #[path = "support/receivables.rs"]
 mod ledger_fixture;
+#[path = "document_numbering/render.rs"]
+mod render;
 mod support;
 
 use std::{
@@ -342,7 +344,7 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
         "test",
     )?;
     assert_eq!(
-        docs.execute(&foreign, ReadLegalDocument(a.legal_document_ref))
+        docs.execute(&foreign, ReadLegalDocument(a.legal_document_ref.clone()))
             .await
             .map_err(|p| p.title)?,
         None
@@ -358,6 +360,7 @@ async fn issues_consecutive_numbers_and_rolls_back_after_allocation() -> Result<
     .bind(id(43)?.as_str()).fetch_one(tx.conn()).await?;
     tx.commit().await?;
     assert_eq!(counts, (3, 1, 4, 0));
+    render::smoke(&store, ctx, at, &a, &foreign).await?;
     assert!(
         start.elapsed() < Duration::from_secs(5),
         "document smoke took {:?}",

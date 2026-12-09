@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 axum.workspace = true
 billium-core = { path = "../billium-core" }
+billium-documents = { path = "../billium-documents" }
 billium-ledger = { path = "../billium-ledger" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
