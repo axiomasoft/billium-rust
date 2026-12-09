@@ -62,6 +62,34 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
     BufReader::new(server.0.stdout.take().ok_or("missing listener address")?)
         .read_line(&mut addr)?;
     let origin = format!("http://{}", addr.trim());
+    if std::env::var("BILLIUM_LEDGER_SMOKE_CLIENT").as_deref() == Ok("laravel") {
+        let smoke = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../../bridges/billium-laravel/tests/smoke.php"
+        );
+        let observation = concat!(
+            env!("CARGO_MANIFEST_DIR"),
+            "/../billium-store-pg/tests/fixtures/apply-gap-parked-then-drained.jsonl"
+        );
+        let status = Command::new("php")
+            .arg(smoke)
+            .arg(observation)
+            .env("BILLIUM_ORIGIN", &origin)
+            .env("BILLIUM_CLIENT_KID", "client")
+            .env("BILLIUM_CLIENT_SEED", hex::encode(client_key.to_bytes()))
+            .env("BILLIUM_SERVER_KID", "server")
+            .env(
+                "BILLIUM_SERVER_PUBLIC_KEY",
+                hex::encode(server_key.verifying_key().as_bytes()),
+            )
+            .env("BILLIUM_INSTALLATION_REF", "inst-test")
+            .env("BILLIUM_ENVIRONMENT", "test")
+            .env("BILLIUM_SELLER_REF", "seller-a")
+            .status()?;
+        assert!(status.success(), "Laravel pilot failed: {status}");
+        assert!(start.elapsed() < Duration::from_secs(5));
+        return Ok(());
+    }
     let signer = Ed25519Signer::new("client".into(), client_key);
     let verifier = Ed25519Verifier::new(HashMap::from([(
         "server".into(),

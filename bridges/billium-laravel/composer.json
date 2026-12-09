@@ -1,0 +1,34 @@
+{
+    "name": "billium/laravel",
+    "description": "Signed Billium ledger-only HTTP client for Laravel",
+    "type": "library",
+    "require": {
+        "php": ">=8.4 <8.7",
+        "ext-sodium": "*",
+        "accredifysg/php-json-canonicalize": "1.1.1",
+        "illuminate/http": "^13.0",
+        "illuminate/support": "^13.0"
+    },
+    "require-dev": {
+        "laravel/framework": "^13.0",
+        "phpstan/phpstan": "^2.1",
+        "phpunit/phpunit": "^12.5"
+    },
+    "autoload": {
+        "psr-4": {
+            "Billium\\Laravel\\": "src/"
+        }
+    },
+    "extra": {
+        "laravel": {
+            "providers": [
+                "Billium\\Laravel\\BilliumServiceProvider"
+            ]
+        }
+    },
+    "config": {
+        "platform": {
+            "php": "8.4.0"
+        }
+    }
+}
