@@ -77,3 +77,19 @@ fn release_entry_point_replays_profiles_and_historical_digest() {
     }
     assert!(start.elapsed() < Duration::from_secs(5));
 }
+
+#[test]
+fn advertised_revision_matches_the_archived_spec_hash() {
+    // SHA-256 of Billium a3910f4 specs/versions/0.2.0/revision.lock.json.
+    let pinned = "sha256:852f019a75f61652efc119060941dd71e1c67bfea3509aca47778bd5a48400a2";
+    let actual: Value = billium_platform::commercial_capabilities("fixture", "test", &[], false)
+        .unwrap()
+        .decode()
+        .unwrap();
+    assert_eq!(actual["specRevision"], "2026-12");
+    assert_eq!(actual["specHash"], pinned);
+    assert_eq!(
+        actual["supportedSpecRevisions"],
+        json!([{"revision":"2026-12","specHash":pinned}])
+    );
+}

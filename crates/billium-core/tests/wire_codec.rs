@@ -127,3 +127,53 @@ fn all_legacy_problem_responses_match_the_server_and_client_registries() {
         );
     }
 }
+
+#[test]
+fn money_wire_scale_and_signed_limits() {
+    for (currency, min, max, below, above) in [
+        (
+            "JPY",
+            "-9223372036854775808",
+            "9223372036854775807",
+            "-9223372036854775809",
+            "9223372036854775808",
+        ),
+        (
+            "RUB",
+            "-92233720368547758.08",
+            "92233720368547758.07",
+            "-92233720368547758.09",
+            "92233720368547758.08",
+        ),
+        (
+            "KWD",
+            "-9223372036854775.808",
+            "9223372036854775.807",
+            "-9223372036854775.809",
+            "9223372036854775.808",
+        ),
+    ] {
+        for (amount, expected) in [
+            (min, Ok(i64::MIN)),
+            (max, Ok(i64::MAX)),
+            (below, Err(ProblemCode::ValidationInvalid)),
+            (above, Err(ProblemCode::ValidationInvalid)),
+        ] {
+            let raw = json!({ "currency": currency, "amount": amount });
+            let bytes = serde_json::to_vec(&raw).unwrap();
+            for parse in [MoneyWire::parse_finbridge, MoneyWire::parse_legacy] {
+                let result = parse(&bytes);
+                assert_eq!(result.map(|m| m.0.minor), expected);
+                if let Ok(m) = result {
+                    assert_eq!(serde_json::to_value(m).unwrap(), raw);
+                }
+            }
+        }
+    }
+    for amount in ["+0.00", "-0.00", "0.001", "01.00"] {
+        let bytes = serde_json::to_vec(&json!({"amount":amount,"currency":"RUB"})).unwrap();
+        for parse in [MoneyWire::parse_finbridge, MoneyWire::parse_legacy] {
+            assert_eq!(parse(&bytes), Err(ProblemCode::MoneyScaleInvalid));
+        }
+    }
+}

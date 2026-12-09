@@ -63,3 +63,34 @@ fn callback_signature_smoke() {
         Err(WireError::Json(_))
     ));
 }
+
+#[test]
+fn scoped_rotation_accepts_both_keys_during_overlap_and_retires_the_old_key() {
+    let previous = SigningKey::from_bytes(&[1; 32]);
+    let current = SigningKey::from_bytes(&[2; 32]);
+    let old = ("old".to_owned(), previous.verifying_key());
+    let new = ("new".to_owned(), current.verifying_key());
+    let overlap = Ed25519Verifier::new([old.clone(), new.clone()].into());
+    let rotated = Ed25519Verifier::new([new.clone()].into());
+    let other_scope = Ed25519Verifier::new([(new.0.clone(), old.1)].into());
+    let sign = |kid, key| sign_json(&Ed25519Signer::new(kid, key), BODY.as_bytes()).unwrap();
+    let old_header = sign(old.0, previous);
+    let new_header = sign(new.0, current);
+    for header in [&old_header, &new_header, &old_header] {
+        assert!(verify_json(&overlap, header, BODY.as_bytes()).is_ok());
+    }
+    assert!(verify_json(&rotated, &new_header, BODY.as_bytes()).is_ok());
+    assert!(matches!(
+        verify_json(&rotated, &old_header, BODY.as_bytes()),
+        Err(WireError::Signature(SignatureError::UnknownKey))
+    ));
+    for (trust, body) in [
+        (&other_scope, BODY.to_owned()),
+        (&rotated, BODY.replace("seller-a", "seller-b")),
+    ] {
+        assert!(matches!(
+            verify_json(trust, &new_header, body.as_bytes()),
+            Err(WireError::Signature(SignatureError::InvalidSignature))
+        ));
+    }
+}

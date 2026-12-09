@@ -42,3 +42,14 @@ fn diff_input_reports_a_forbidden_type_with_its_source_line() {
     assert!(!output.status.success());
     assert!(String::from_utf8_lossy(&output.stderr).contains("line 2: [L01]"));
 }
+
+#[test]
+fn card_gate_rejects_empty_packages_budget_overrun_and_clippy_errors() {
+    assert!(
+        Command::new("bash")
+            .arg("tests/card_gate.sh")
+            .status()
+            .unwrap()
+            .success()
+    );
+}

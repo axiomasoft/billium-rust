@@ -16,6 +16,9 @@ fn billing_amount_above_consumer_ceiling_round_trips() {
     assert_eq!(amount.minor, 1_000_000_000_000_000);
     assert_eq!(serde_json::to_string(&amount).unwrap(), wire);
     for raw in [
+        r#"["RUB","1"]"#,
+        r#"{"minor":"1","currency":"RUB","minor":"2"}"#,
+        r#"{"minor":"1","currency":"RUB","extra":0}"#,
         r#"{"currency":"RUB","minor":1}"#,
         r#"{"currency":"RUB","minor":"-0"}"#,
     ] {
@@ -77,4 +80,48 @@ fn sortable_ids_take_explicit_time_and_entropy() {
     let id: DecimalId = serde_json::from_str(r#""9007199254740993""#).unwrap();
     assert_eq!(serde_json::to_string(&id).unwrap(), r#""9007199254740993""#);
     assert!(serde_json::from_str::<DecimalId>("9007199254740993").is_err());
+}
+
+#[test]
+fn signed_boundaries_use_widened_products_and_checked_results() {
+    let rub = CurrencyCode::parse("RUB").unwrap();
+    let unit = Money::new(1, rub);
+    for bound in [i64::MIN, i64::MAX] {
+        let money = Money::new(bound, rub);
+        let wire = format!(r#"{{"currency":"RUB","minor":"{bound}"}}"#);
+        assert_eq!(serde_json::from_str::<Money>(&wire).unwrap(), money);
+        assert_eq!(serde_json::to_string(&money).unwrap(), wire);
+        let identity = RationalRate::new(i64::MAX, i64::MAX).unwrap();
+        assert_eq!(
+            apply_rational_rate(bound, identity, RoundingMode::HalfEven),
+            Ok(bound)
+        );
+        let double = RationalRate::new(2, 1).unwrap();
+        assert_eq!(
+            apply_rational_rate(bound, double, RoundingMode::HalfUp),
+            Err(MoneyError::Overflow)
+        );
+    }
+    assert_eq!(
+        Money::new(i64::MAX, rub).checked_add(unit),
+        Err(MoneyError::Overflow)
+    );
+    assert_eq!(
+        Money::new(i64::MIN, rub).checked_sub(unit),
+        Err(MoneyError::Overflow)
+    );
+    assert_eq!(
+        RationalRate::new(1, 0),
+        Err(MoneyError::NonPositiveDenominator(0))
+    );
+    for n in [i128::MIN, i128::MAX] {
+        assert_eq!(
+            billium_core::div_rounded(n, 1, RoundingMode::HalfEven),
+            Ok(n)
+        );
+    }
+    assert_eq!(
+        billium_core::div_rounded(i128::MAX - 1, i128::MAX, RoundingMode::HalfUp),
+        Ok(1)
+    );
 }

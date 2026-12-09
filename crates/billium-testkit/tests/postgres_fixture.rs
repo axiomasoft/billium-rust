@@ -5,8 +5,23 @@ use std::process::Command;
 #[test]
 #[ignore = "requires Docker with postgres:19.0-trixie and a host psql client"]
 fn shared_postgres_accepts_host_connections() -> std::io::Result<()> {
-    let first = TestPg19::shared()?;
-    assert!(std::ptr::eq(first, TestPg19::shared()?));
+    let barrier = std::sync::Barrier::new(4);
+    let first = std::thread::scope(|scope| -> std::io::Result<_> {
+        let callers: Vec<_> = (0..4)
+            .map(|_| {
+                scope.spawn(|| {
+                    barrier.wait();
+                    TestPg19::shared()
+                })
+            })
+            .collect();
+        let mut instances = callers.into_iter().map(|t| t.join().unwrap());
+        let first = instances.next().unwrap()?;
+        for other in instances {
+            assert!(std::ptr::eq(first, other?));
+        }
+        Ok(first)
+    })?;
     let query = Command::new("psql")
         .args([
             "-XAt",

@@ -94,8 +94,27 @@ fn build_publishes_a_reproducible_workspace_index() -> Result<(), Box<dyn std::e
         }])
     );
     cli(dir, &["build"])?;
-    assert_eq!(fs::read(artifact)?, first);
+    assert_eq!(fs::read(&artifact)?, first);
     cli(dir, &["verify-freshness"])?;
+    let assert_stale = || -> std::io::Result<()> {
+        let output = Command::new(env!("CARGO_BIN_EXE_billium-ctx"))
+            .current_dir(dir)
+            .arg("verify-freshness")
+            .output()?;
+        assert_eq!(output.status.code(), Some(1));
+        assert!(String::from_utf8_lossy(&output.stderr).contains("stale ast-facts.json"));
+        Ok(())
+    };
+    let mut incomplete = index;
+    incomplete["crates"][0]["publicSymbols"] = serde_json::json!([]);
+    fs::write(&artifact, serde_json_canonicalizer::to_vec(&incomplete)?)?;
+    assert_stale()?;
+    fs::write(&artifact, &first)?;
+    fs::write(src.join("lib.rs"), "pub struct Renamed;")?;
+    assert_stale()?;
+    cli(dir, &["build"])?;
+    cli(dir, &["verify-freshness"])?;
+    assert_ne!(fs::read(&artifact)?, first);
     assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }

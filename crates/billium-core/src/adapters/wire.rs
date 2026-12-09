@@ -20,9 +20,23 @@ impl Serialize for Money {
     }
 }
 
+struct MoneyObject;
+
+impl<'de> de::Visitor<'de> for MoneyObject {
+    type Value = Money;
+
+    fn expecting(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("a Money object with currency and minor")
+    }
+
+    fn visit_map<A: de::MapAccess<'de>>(self, map: A) -> Result<Money, A::Error> {
+        MoneyFields::deserialize(de::value::MapAccessDeserializer::new(map))
+    }
+}
+
 impl<'de> Deserialize<'de> for Money {
     fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        MoneyFields::deserialize(deserializer)
+        deserializer.deserialize_map(MoneyObject)
     }
 }
 
