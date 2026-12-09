@@ -11,3 +11,11 @@ pub use domain::{
     PriceTerms, PriceVersion, PricingInput, QuantityRules, StrategyId, Tier,
 };
 pub use ports::{PublishPrice, QuotePrice, ReadPrice};
+
+pub use application::RatingEngine;
+pub use domain::{
+    FrozenBasis, FrozenComponent, FrozenUsage, ProrationFraction, ProrationPolicy, RatedLine,
+    RatedMoney, RatedResult, RatingComponent, RatingOccurrence, RatingPeriod, RatingRun,
+    RoundingStage, TaxMode, TaxSnapshot, UsageRevision,
+};
+pub use ports::{BookRating, BookRatingInput, ReplayRating};

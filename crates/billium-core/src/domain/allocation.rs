@@ -1,4 +1,4 @@
-use super::{Money, MoneyError};
+use super::{CurrencyCode, Money, MoneyError, RoundingMode, div_rounded};
 use std::cmp::Reverse;
 use thiserror::Error;
 
@@ -14,6 +14,9 @@ pub enum AllocationError {
     /// A positive weight is required even if the total is zero.
     #[error("sum of weights must be positive")]
     ZeroTotalWeight,
+    /// The rounded target cannot be reached by floor and ceiling quotas.
+    #[error("rounded target exceeds the allocation quota bounds")]
+    UnreachableTarget,
     /// A share cannot be represented in signed minor units.
     #[error(transparent)]
     Money(#[from] MoneyError),
@@ -38,19 +41,63 @@ impl MoneyAllocation {
         }
 
         let magnitude = i128::from(total.minor).abs();
-        let mut leftover = magnitude;
-        let mut shares = Vec::with_capacity(weights.len());
-        let mut remainders = Vec::with_capacity(weights.len());
-        for (index, &weight) in weights.iter().enumerate() {
-            let product = magnitude * i128::from(weight);
-            let quota = product / denominator;
+        Self::allocate(
+            total,
+            weights.iter().map(|&weight| magnitude * i128::from(weight)),
+            denominator,
+        )
+    }
+
+    /// Rounds the group sum of exact nonnegative minor-unit quotas and
+    /// distributes residual units by the original fractional remainders.
+    pub fn allocate_quotas(
+        currency: CurrencyCode,
+        numerators: &[i128],
+        denominator: i128,
+        rounding: RoundingMode,
+    ) -> Result<Vec<Money>, AllocationError> {
+        if numerators.is_empty() {
+            return Err(AllocationError::EmptyBuckets);
+        }
+        let sum = numerators.iter().try_fold(0_i128, |sum, &numerator| {
+            if numerator < 0 {
+                return Err(AllocationError::NegativeWeight);
+            }
+            sum.checked_add(numerator)
+                .ok_or(AllocationError::Money(MoneyError::Overflow))
+        })?;
+        let minor = i64::try_from(div_rounded(sum, denominator, rounding)?)
+            .map_err(|_| MoneyError::Overflow)?;
+        Self::allocate(
+            Money::new(minor, currency),
+            numerators.iter().copied(),
+            denominator,
+        )
+    }
+
+    fn allocate(
+        total: Money,
+        numerators: impl ExactSizeIterator<Item = i128>,
+        denominator: i128,
+    ) -> Result<Vec<Money>, AllocationError> {
+        let mut leftover = i128::from(total.minor).abs();
+        let mut shares = Vec::with_capacity(numerators.len());
+        let mut remainders = Vec::with_capacity(numerators.len());
+        for (index, numerator) in numerators.enumerate() {
+            let quota = numerator / denominator;
             shares.push(quota);
-            remainders.push((Reverse(product % denominator), index));
+            let remainder = numerator % denominator;
+            if remainder != 0 {
+                remainders.push((Reverse(remainder), index));
+            }
             leftover -= quota;
         }
-        if leftover > 0 {
+        let count = usize::try_from(leftover).map_err(|_| AllocationError::UnreachableTarget)?;
+        if count > remainders.len() {
+            return Err(AllocationError::UnreachableTarget);
+        }
+        if count != 0 {
             remainders.sort_unstable();
-            let count = usize::try_from(leftover).map_err(|_| MoneyError::Overflow)?;
             for &(_, index) in remainders.iter().take(count) {
                 shares[index] += 1;
             }

@@ -1,5 +1,11 @@
 mod decimal;
 mod pricing;
+mod proration;
+mod run;
+pub(crate) mod tax;
+
+pub use proration::{ProrationFraction, ProrationPolicy, RatingPeriod};
+pub use run::*;
 
 use billium_core::{CurrencyCode, DecimalId, Money, RoundingMode};
 use serde::{Deserialize, Serialize};
@@ -142,7 +148,8 @@ pub struct Commitment {
 }
 
 /// Frozen already-billed evidence for the period-final calculation.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct CommitmentBasis {
     /// Seller that supplied the frozen evidence.
     pub seller_ref: String,

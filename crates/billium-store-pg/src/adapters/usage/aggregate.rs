@@ -49,11 +49,7 @@ impl<A: UsageAttribution<TenantScope>> CommandBus<FreezeAggregate> for PgUsage<A
                 ),
                 "digest",
             )?;
-            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4203))")
-                .bind(&series)
-                .execute(tx.conn())
-                .await
-                .map_err(unavailable)?;
+            lock_series(&mut tx, &series).await?;
             let previous = head(&mut tx, &series).await?;
             let (frontier, members) = capture(&mut tx, &command.input, start, end).await?;
             for source in &frontier.contract.required_sources {
@@ -131,6 +127,18 @@ fn next_revision(
         None if expected.is_none() => Ok(1),
         _ => Err(ProblemCode::UsageConflict),
     }
+}
+
+pub(in crate::adapters) async fn lock_series(
+    tx: &mut TenantTx,
+    series: &str,
+) -> Result<(), ProblemCode> {
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4203))")
+        .bind(series)
+        .execute(tx.conn())
+        .await
+        .map_err(unavailable)?;
+    Ok(())
 }
 
 async fn head(tx: &mut TenantTx, series: &str) -> Result<Option<AggregateSnapshot>, ProblemCode> {

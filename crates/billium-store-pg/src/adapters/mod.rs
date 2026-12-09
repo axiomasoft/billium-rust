@@ -104,4 +104,5 @@ mod usage;
 pub use usage::{PgUsage, UsageContext};
 
 mod pricing;
+mod rating;
 pub use pricing::PgPricing;

@@ -20,8 +20,8 @@ const PUBLISHED: &str = "rating.price_version.published.v1";
 
 /// Production pricing command and semantic queries over seller-scoped PostgreSQL.
 pub struct PgPricing {
-    store: PgStore,
-    event_destinations: Vec<String>,
+    pub(super) store: PgStore,
+    pub(super) event_destinations: Vec<String>,
 }
 
 impl PgPricing {
@@ -120,6 +120,20 @@ async fn load_body(tx: &mut TenantTx, key: &PriceKey) -> Result<Option<String>, 
     .map_err(unavailable)
 }
 
+pub(super) async fn load_price(
+    tx: &mut TenantTx,
+    key: &PriceKey,
+) -> Result<Option<PriceVersion>, ProblemCode> {
+    load_body(tx, key)
+        .await?
+        .map(|body| {
+            scan_json_strict(body.as_bytes())
+                .and_then(|document| document.decode().map_err(Into::into))
+                .map_err(|_| ProblemCode::LookupUnavailable)
+        })
+        .transpose()
+}
+
 impl SemanticQuery<ReadPrice> for PgPricing {
     type Context = TenantScope;
     type Output = Option<PriceVersion>;
@@ -131,14 +145,7 @@ impl SemanticQuery<ReadPrice> for PgPricing {
     ) -> PortFuture<'a, Self::Output> {
         Box::pin(async move {
             let mut tx = self.store.begin_read(scope).await.map_err(problem)?;
-            let price = load_body(&mut tx, &query.key)
-                .await?
-                .map(|body| {
-                    scan_json_strict(body.as_bytes())
-                        .and_then(|document| document.decode().map_err(Into::into))
-                        .map_err(|_| ProblemCode::LookupUnavailable)
-                })
-                .transpose()?;
+            let price = load_price(&mut tx, &query.key).await?;
             tx.commit().await.map_err(problem)?;
             Ok(price)
         })

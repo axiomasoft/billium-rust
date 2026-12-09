@@ -1,3 +1,6 @@
+mod run;
+pub use run::RatingEngine;
+
 use billium_core::ProblemCode;
 
 use crate::{Decimal, PriceQuote, PriceVersion, PricingInput, StrategyId};

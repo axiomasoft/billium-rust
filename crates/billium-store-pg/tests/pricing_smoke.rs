@@ -1,45 +1,21 @@
 //! PHP pricing vectors through the production pricing command and semantic queries.
+#[path = "support/rating.rs"]
+mod rating;
 mod support;
 
-use billium_core::{CurrencyCode, DecimalId, Money, PrefixedUlid, ProblemCode, RoundingMode};
+use billium_core::{DecimalId, Money, PrefixedUlid, ProblemCode};
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_rating::{
-    Commitment, CommitmentBasis, CommitmentScope, IncrementMode, PriceKey, PriceTerms,
-    PriceVersion, PricingInput, PublishPrice, QuantityRules, QuotePrice, ReadPrice,
-    StrategyRegistry, Tier,
+    Commitment, CommitmentBasis, CommitmentScope, PriceTerms, PriceVersion, PricingInput,
+    PublishPrice, QuotePrice, ReadPrice, StrategyRegistry, Tier,
 };
 use billium_store_pg::{PgPricing, TenantScope};
 use billium_testkit::TestPg19;
+use rating::{occurrence, tax, version};
 use std::{
     error::Error,
     time::{Duration, Instant},
 };
-
-fn version(terms: PriceTerms) -> Result<PriceVersion, Box<dyn Error>> {
-    Ok(PriceVersion {
-        seller_ref: "seller-1".into(),
-        key: PriceKey {
-            price_ref: "api-calls".into(),
-            version: DecimalId::new(1)?,
-        },
-        strategy_version: 1,
-        currency: CurrencyCode::parse("USD")?,
-        currency_exponent: 2,
-        exponent_version: "ISO4217-2026-10".into(),
-        unit: "call".into(),
-        quantity_rules: QuantityRules {
-            scale: 3,
-            conversion_numerator: DecimalId::new(1)?,
-            conversion_denominator: DecimalId::new(1)?,
-            billing_increment: "1".parse()?,
-            increment_mode: IncrementMode::None,
-        },
-        terms,
-        rounding_mode: RoundingMode::HalfUp,
-        rounding_policy_version: "v1".into(),
-        commitment: None,
-    })
-}
 
 fn publish(number: u64, price: &PriceVersion) -> Result<PublishPrice, Box<dyn Error>> {
     Ok(PublishPrice {
@@ -165,6 +141,7 @@ async fn published_tiers_match_php_at_the_boundary() -> Result<(), Box<dyn Error
     .await?;
     read.commit().await?;
     assert_eq!(counts, (2, 3, 2, 2));
+    frozen_booking_smoke(&pricing, &store, &scope, &another_seller).await?;
     assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }
@@ -238,5 +215,147 @@ fn fixed_per_unit_conversion_and_period_commitment_match_php() -> Result<(), Box
             expected
         );
     }
+    Ok(())
+}
+
+async fn frozen_booking_smoke(
+    pricing: &PgPricing,
+    store: &billium_store_pg::PgStore,
+    scope: &TenantScope,
+    another_seller: &TenantScope,
+) -> Result<(), Box<dyn Error>> {
+    use billium_platform::ReceiptResult;
+    use billium_rating::{
+        BookRating, BookRatingInput, RatingComponent, RatingPeriod, ReplayRating, RoundingStage,
+    };
+    use serde::Deserialize;
+
+    let mut price = version(PriceTerms::Fixed {
+        amount: "100".parse()?,
+    })?;
+    price.key.price_ref = "fixed-occurrence".into();
+    pricing
+        .dispatch(scope, "fixed-v1", publish(6, &price)?)
+        .await
+        .map_err(|p| p.title)?;
+    let tax = tax()?;
+    let input = BookRatingInput {
+        occurrence: occurrence(RatingPeriod {
+            start: "2026-10-17T10:00:00Z".parse()?,
+            end: "2026-10-17T11:00:00Z".parse()?,
+        })?,
+        components: vec![RatingComponent {
+            component_ref: "fixed-component".into(),
+            price: price.key.clone(),
+            usage: None,
+            tax: tax.clone(),
+            rounding_stage: RoundingStage::AfterTax,
+            commitment_basis: None,
+        }],
+    };
+    let book = |number, input| -> Result<BookRating, Box<dyn Error>> {
+        Ok(BookRating {
+            id: PrefixedUlid::from_parts("cmd", 0, 0, number)?,
+            received_at: "2026-10-17T10:00:05Z".parse()?,
+            input,
+        })
+    };
+    let first = pricing
+        .dispatch(scope, "book", book(7, input.clone())?)
+        .await
+        .map_err(|p| p.title)?;
+    let replay = pricing
+        .dispatch(scope, "book", book(8, input.clone())?)
+        .await
+        .map_err(|p| p.title)?;
+    let duplicate = pricing
+        .dispatch(scope, "another-key", book(9, input.clone())?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(!first.replayed && replay.replayed && !duplicate.replayed);
+    assert_eq!(first.id, replay.id);
+    assert_eq!(first.result, replay.result);
+    assert_eq!(first.result, duplicate.result);
+    let ReceiptResult::Accepted { body, .. } = first.result else {
+        return Err("missing booking receipt".into());
+    };
+    #[derive(Deserialize)]
+    #[serde(rename_all = "camelCase")]
+    struct Booking {
+        run_ref: PrefixedUlid,
+        rated_digest: String,
+    }
+    let booking: Booking = body.decode()?;
+    let query = || ReplayRating {
+        run_ref: booking.run_ref.clone(),
+    };
+    let before = pricing
+        .execute(scope, query())
+        .await
+        .map_err(|p| p.title)?
+        .ok_or("missing run")?;
+
+    let mut changed = input;
+    price.key.version = DecimalId::new(2)?;
+    price.terms = PriceTerms::Fixed {
+        amount: "999".parse()?,
+    };
+    pricing
+        .dispatch(scope, "fixed-v2", publish(10, &price)?)
+        .await
+        .map_err(|p| p.title)?;
+    changed.components[0].price = price.key.clone();
+    changed.components[0].tax.rate = "0.9".parse()?;
+    for (number, key) in [(11, "book"), (12, "changed-booking")] {
+        assert_eq!(
+            pricing
+                .dispatch(scope, key, book(number, changed.clone())?)
+                .await
+                .err(),
+            Some(ProblemCode::IdempotencyConflict.into())
+        );
+    }
+
+    // PHP a3910f4 RatingPipelineSnapshotTest and PricingStrategyTest's fixed price path.
+    let after = pricing
+        .execute(scope, query())
+        .await
+        .map_err(|p| p.title)?
+        .ok_or("missing replay")?;
+    assert_eq!(before, after);
+    assert_eq!(
+        after.basis.components[0].price.key.version,
+        DecimalId::new(1)?
+    );
+    assert_eq!(after.basis.components[0].input.tax, tax);
+    assert_eq!(
+        after.basis.occurrence.period.start.to_string(),
+        "2026-10-17T10:00:00Z"
+    );
+    assert_eq!(after.rated_digest, booking.rated_digest);
+    let money = after.result.lines[0].money;
+    assert_eq!(
+        (money.net.minor, money.tax.minor, money.gross.minor),
+        (10_000, 2_000, 12_000)
+    );
+    assert_eq!(after.result.totals, money);
+    assert!(
+        pricing
+            .execute(another_seller, query())
+            .await
+            .map_err(|p| p.title)?
+            .is_none()
+    );
+
+    let mut tx = store.begin_read(scope).await?;
+    let count: (i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM billium_rating_run),
+                (SELECT count(*) FROM billium_idempotency_receipt WHERE command_kind='rating.book.v1'),
+                (SELECT count(*) FROM billium_outbox_event WHERE type='rating.basis.frozen.v1')",
+    )
+    .fetch_one(tx.conn())
+    .await?;
+    tx.commit().await?;
+    assert_eq!(count, (1, 2, 1));
     Ok(())
 }

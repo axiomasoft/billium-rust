@@ -1,4 +1,5 @@
 mod aggregate;
+pub(super) use aggregate::lock_series;
 mod fact;
 mod source;
 
@@ -82,7 +83,7 @@ impl<A: UsageAttribution<TenantScope>> PgUsage<A> {
     }
 }
 
-fn decode<T: serde::de::DeserializeOwned>(stored: &str) -> Result<T, ProblemCode> {
+pub(super) fn decode<T: serde::de::DeserializeOwned>(stored: &str) -> Result<T, ProblemCode> {
     billium_core::scan_json_strict(stored.as_bytes())
         .and_then(|document| document.decode().map_err(Into::into))
         .map_err(|_| ProblemCode::LookupUnavailable)
