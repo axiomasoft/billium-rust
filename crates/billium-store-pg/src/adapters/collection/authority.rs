@@ -58,6 +58,14 @@ pub(super) async fn collectible_balance(
     if currency != request.currency.as_str() {
         return Err(ProblemCode::MoneyCurrencyMismatch);
     }
+    open_collectible(tx, &id, now).await
+}
+
+pub(super) async fn open_collectible(
+    tx: &mut TenantTx,
+    id: &str,
+    now: UtcTimestamp,
+) -> Result<i64, ProblemCode> {
     // A refund reversal must not re-open collectible debt by itself.
     sqlx::query_scalar(
         "SELECT CASE WHEN collection_eligible_at > $2::text::timestamptz THEN 0

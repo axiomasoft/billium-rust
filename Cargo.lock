@@ -139,6 +139,7 @@ dependencies = [
  "billium-execution",
  "billium-platform",
  "billium-ports",
+ "jiff",
  "serde",
 ]
 

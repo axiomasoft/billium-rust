@@ -1,3 +1,6 @@
+mod dunning;
+pub use dunning::*;
+
 use crate::{ConsentBinding, ConsentKey, ConsentPurpose, RevokeConsent};
 use billium_core::{Money, PrefixedUlid};
 use serde::{Deserialize, Serialize};

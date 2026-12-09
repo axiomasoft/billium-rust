@@ -1,5 +1,7 @@
 mod authority;
 mod consent;
+mod dunning;
+pub use dunning::PgDunning;
 pub(super) mod egress;
 
 use std::sync::Arc;
@@ -102,47 +104,63 @@ impl CommandBus<ExecutionCommand<CollectionAction>> for PgCollection {
             let no_host = Err(ProblemCode::RecoveryRequired);
             match input {
                 CollectionAction::Bind(input) => {
-                    self.dispatch_mutation(ctx, key, ExecutionCommand { id, at, input }, no_host)
-                        .await
+                    dispatch_mutation(
+                        &self.store,
+                        ctx,
+                        key,
+                        ExecutionCommand { id, at, input },
+                        no_host,
+                    )
+                    .await
                 }
                 CollectionAction::Revoke(input) => {
-                    self.dispatch_mutation(ctx, key, ExecutionCommand { id, at, input }, no_host)
-                        .await
+                    dispatch_mutation(
+                        &self.store,
+                        ctx,
+                        key,
+                        ExecutionCommand { id, at, input },
+                        no_host,
+                    )
+                    .await
                 }
                 CollectionAction::Authorize(input) => {
                     let host = host_authority(Some(self.host.as_ref()), ctx, &input.key).await;
-                    self.dispatch_mutation(ctx, key, ExecutionCommand { id, at, input }, host)
-                        .await
+                    dispatch_mutation(
+                        &self.store,
+                        ctx,
+                        key,
+                        ExecutionCommand { id, at, input },
+                        host,
+                    )
+                    .await
                 }
             }
         })
     }
 }
 
-impl PgCollection {
-    async fn dispatch_mutation<C: Mutation + serde::de::DeserializeOwned>(
-        &self,
-        ctx: &ExecutionContext,
-        key: &str,
-        request: ExecutionCommand<C>,
-        host: Result<HostConsentAuthority, ProblemCode>,
-    ) -> Result<CommandReceipt, billium_core::ProblemDetails> {
-        let (cmd, key) = prepare(
-            request.id,
-            &[ctx.financial.scope.parts().1, &ctx.namespace],
-            key,
-            &request.input,
-        )?;
-        let op = Operation::<C> {
-            ctx,
-            at: request.at,
-            host,
-            input: std::marker::PhantomData,
-        };
-        PgFinancialRunner::new(self.store.clone(), op)
-            .dispatch(&ctx.financial, &key, cmd)
-            .await
-    }
+async fn dispatch_mutation<C: Mutation + serde::de::DeserializeOwned>(
+    store: &PgStore,
+    ctx: &ExecutionContext,
+    key: &str,
+    request: ExecutionCommand<C>,
+    host: Result<HostConsentAuthority, ProblemCode>,
+) -> Result<CommandReceipt, billium_core::ProblemDetails> {
+    let (cmd, key) = prepare(
+        request.id,
+        &[ctx.financial.scope.parts().1, &ctx.namespace],
+        key,
+        &request.input,
+    )?;
+    let op = Operation::<C> {
+        ctx,
+        at: request.at,
+        host,
+        input: std::marker::PhantomData,
+    };
+    PgFinancialRunner::new(store.clone(), op)
+        .dispatch(&ctx.financial, &key, cmd)
+        .await
 }
 
 async fn host_authority(

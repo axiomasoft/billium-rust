@@ -133,6 +133,11 @@ pub async fn migrate_platform(
             "collection consent and dispatch authority",
             include_str!("../../../../migrations/collection/0022_consent_authority.sql"),
         ),
+        (
+            24,
+            "dunning policy, cases and reminder work",
+            include_str!("../../../../migrations/collection/0024_dunning.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

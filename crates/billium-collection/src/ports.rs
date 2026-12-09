@@ -1,3 +1,6 @@
+mod notification;
+pub use notification::*;
+
 use crate::{ConsentFence, ConsentKey};
 use billium_core::ProblemCode;
 use billium_ports::PortFuture;

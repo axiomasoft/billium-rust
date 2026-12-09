@@ -13,4 +13,5 @@ billium-core = { path = "../billium-core" }
 billium-execution = { path = "../billium-execution" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
+jiff.workspace = true
 serde.workspace = true
