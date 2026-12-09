@@ -67,6 +67,10 @@
 - [PASS-2] P3.2b PG19 — `crates/billium-store-pg/src/adapters/rating.rs:24`. Воспроизвести рестарт вокруг commit, гонки бронирования и замены ревизии источника, изоляцию tenant/seller и обе политики FORCE RLS под billium_app.
 - [PASS-2] P3.2b §6b.4 — `plan/phases/phase-03-commercial/P3.2-pricing.md:91`. Независимый ревьюер повторяет §5b с базой `85cfcd2` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 
+- [PASS-2] P3.3 §6.3 — `crates/billium-store-pg/src/adapters/schedule/occurrence.rs:30`. Reproduce PG 19 restart on either side of publication, competing ensures and revision CAS, and changed-calendar overlap under FORCE RLS. Check one rated basis, one financial effect and the byte-identical original servicePeriod.
+- [PASS-2] P3.3 donor edges — `crates/billium-schedule/src/domain/calendar.rs:93`. Run the full calendar gap/fold matrix and characterize effective-date pause/resume, planned supersession, proration lineage, alternate no-charge policies and legacy ensure.v1/v2 transport pinning. This slice exposes the typed financial root.
+- [PASS-2] P3.3 §6.4 — `plan/phases/phase-03-commercial/P3.3-schedule.md:69`. Independent reviewer reruns §5 at the candidate SHA and records its result on the card.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.

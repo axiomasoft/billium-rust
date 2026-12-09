@@ -12,6 +12,11 @@ pub struct Decimal {
 }
 
 impl Decimal {
+    /// Whether this exact decimal is zero at any scale.
+    pub const fn is_zero(self) -> bool {
+        self.units == 0
+    }
+
     pub(crate) const ZERO: Self = Self::scaled(0, 0);
 
     pub(super) const fn scaled(units: i128, scale: u8) -> Self {

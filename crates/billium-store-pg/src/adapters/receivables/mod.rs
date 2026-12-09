@@ -214,6 +214,20 @@ pub(super) fn write_error(error: sqlx::Error) -> ProblemCode {
     }
 }
 
+// A composed financial command owns the receipt and reserves the obligation basis.
+pub(super) async fn record_occurrence_obligation(
+    tx: &mut TenantTx,
+    cmd: &FinancialCommand,
+    obligation: RecordObligation,
+    at: UtcTimestamp,
+) -> Result<OutboxEvent, ProblemCode> {
+    let reference = obligation.business_ref()?;
+    let mut created = obligation.write(tx, cmd, &reference, at).await?;
+    let mut publication = created.events.pop().ok_or(ProblemCode::LookupUnavailable)?;
+    publication.id = part_id(cmd, "evt", 1, at)?;
+    Ok(publication)
+}
+
 impl Mutation for RecordObligation {
     const KIND: &'static str = "ledger.obligation";
     fn business_ref(&self) -> Result<String, ProblemCode> {

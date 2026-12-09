@@ -1,0 +1,18 @@
+[package]
+name = "billium-schedule"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+billium-core = { path = "../billium-core" }
+billium-ledger = { path = "../billium-ledger" }
+billium-platform = { path = "../billium-platform" }
+billium-rating = { path = "../billium-rating" }
+billium-usage = { path = "../billium-usage" }
+jiff = { workspace = true, features = ["serde", "tzdb-zoneinfo"] }
+serde.workspace = true

@@ -216,6 +216,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-schedule"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "billium-ledger",
+ "billium-platform",
+ "billium-rating",
+ "billium-usage",
+ "jiff",
+ "serde",
+]
+
+[[package]]
 name = "billium-server"
 version = "0.1.0"
 dependencies = [
@@ -246,6 +259,7 @@ dependencies = [
  "billium-platform",
  "billium-ports",
  "billium-rating",
+ "billium-schedule",
  "billium-testkit",
  "billium-usage",
  "billium-wire",

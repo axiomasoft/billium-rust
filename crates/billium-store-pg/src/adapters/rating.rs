@@ -21,7 +21,7 @@ use super::{
 use crate::{TenantScope, TenantTx};
 
 const BOOK: &str = "rating.book.v1";
-const FROZEN: &str = "rating.basis.frozen.v1";
+pub(super) const FROZEN: &str = "rating.basis.frozen.v1";
 
 impl CommandBus<BookRating> for PgPricing {
     type Context = TenantScope;
@@ -52,38 +52,14 @@ impl CommandBus<BookRating> for PgPricing {
                 &["platform", "rating"]
             };
             admit_modules(&mut tx, modules, OperationClass::NewIntent).await?;
-            RatingEngine::validate_input(&input)?;
-            let occurrence_ref = input.occurrence.occurrence_ref.clone();
-            let booking_lock = serde_json::to_string(&(scope.parts(), &occurrence_ref))
-                .map_err(|_| ProblemCode::ValidationInvalid)?;
-            sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4204))")
-                .bind(booking_lock)
-                .execute(tx.conn())
-                .await
-                .map_err(unavailable)?;
-            let digest = claimant.digest();
             let (run, created) =
-                if let Some(existing) = existing(&mut tx, &occurrence_ref, digest).await? {
-                    (existing, false)
-                } else {
-                    let run_ref = with_prefix(claimant.id(), "rat")?;
-                    let basis = freeze(&mut tx, scope, input).await?;
-                    let run = RatingEngine::run(run_ref, basis)?;
-                    insert(&mut tx, &run, claimant.id(), digest).await?;
-                    (run, true)
-                };
+                book_in_tx(&mut tx, scope, input, claimant.id(), claimant.digest()).await?;
             tx.event_destinations.clone_from(&self.event_destinations);
             let receipt = record(
                 &mut tx,
                 &claimant,
                 "rating.basis_frozen",
-                JsonObject::encode(&serde_json::json!({
-                    "runRef": run.run_ref,
-                    "occurrenceRef": occurrence_ref,
-                    "basisDigest": run.basis_digest,
-                    "ratedDigest": run.rated_digest,
-                    "totals": run.result.totals,
-                }))?,
+                booking_body(&run)?,
                 created.then_some((FROZEN, command.received_at)),
             )
             .await?;
@@ -119,6 +95,42 @@ impl SemanticQuery<ReplayRating> for PgPricing {
                 .transpose()?)
         })
     }
+}
+
+pub(super) fn booking_body(run: &RatingRun) -> Result<JsonObject, ProblemCode> {
+    JsonObject::encode(&serde_json::json!({
+        "runRef": run.run_ref,
+        "occurrenceRef": run.basis.occurrence.occurrence_ref,
+        "basisDigest": run.basis_digest,
+        "ratedDigest": run.rated_digest,
+        "totals": run.result.totals,
+    }))
+}
+
+// The shared booking arbiter runs inside the caller's root transaction.
+pub(super) async fn book_in_tx(
+    tx: &mut TenantTx,
+    scope: &TenantScope,
+    input: BookRatingInput,
+    receipt_id: &PrefixedUlid,
+    digest: &str,
+) -> Result<(RatingRun, bool), ProblemCode> {
+    RatingEngine::validate_input(&input)?;
+    let occurrence_ref = &input.occurrence.occurrence_ref;
+    let booking_lock = serde_json::to_string(&(scope.parts(), occurrence_ref))
+        .map_err(|_| ProblemCode::ValidationInvalid)?;
+    sqlx::query("SELECT pg_advisory_xact_lock(hashtextextended($1, 4204))")
+        .bind(booking_lock)
+        .execute(tx.conn())
+        .await
+        .map_err(unavailable)?;
+    if let Some(run) = existing(tx, occurrence_ref, digest).await? {
+        return Ok((run, false));
+    }
+    let basis = freeze(tx, scope, input).await?;
+    let run = RatingEngine::run(with_prefix(receipt_id, "rat")?, basis)?;
+    insert(tx, &run, receipt_id, digest).await?;
+    Ok((run, true))
 }
 
 async fn insert(

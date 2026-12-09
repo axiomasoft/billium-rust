@@ -93,6 +93,11 @@ pub async fn migrate_platform(
             "document finalization and legal numbering",
             include_str!("../../../../migrations/documents/0015_legal_numbering.sql"),
         ),
+        (
+            16,
+            "schedule revisions and booked periods",
+            include_str!("../../../../migrations/schedule/0015_occurrences.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
