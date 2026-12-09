@@ -6,6 +6,187 @@
     "description": "Signed extensions for explicitly provisioned seller and installation principals. Document rendering uses the separate documents.yaml contract."
   },
   "paths": {
+    "/billium/v1/sellers/{sellerRef}/execution-commands": {
+      "post": {
+        "operationId": "executionCommands",
+        "description": "Requires host_spi configuration. See conformance/clients/host-spi.md for driver and input contracts.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Seller"
+          },
+          {
+            "$ref": "#/components/parameters/Signature"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "installationRef",
+                  "environment",
+                  "sellerRef",
+                  "schema",
+                  "command",
+                  "commandKey"
+                ],
+                "properties": {
+                  "installationRef": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "enum": [
+                      "live",
+                      "test"
+                    ]
+                  },
+                  "sellerRef": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "const": "execution.host.command.v1"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "commandKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "command": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "operation",
+                      "input"
+                    ],
+                    "properties": {
+                      "operation": {
+                        "enum": [
+                          "registerMerchant",
+                          "reserve",
+                          "dispatch",
+                          "archiveCallback",
+                          "reduceCallback"
+                        ]
+                      },
+                      "input": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed Billium result"
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem"
+          }
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/render-commands": {
+      "post": {
+        "operationId": "renderCommands",
+        "description": "Requires host_spi configuration. See conformance/clients/host-spi.md for driver and input contracts.",
+        "parameters": [
+          {
+            "$ref": "#/components/parameters/Seller"
+          },
+          {
+            "$ref": "#/components/parameters/Signature"
+          },
+          {
+            "$ref": "#/components/parameters/IdempotencyKey"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "installationRef",
+                  "environment",
+                  "sellerRef",
+                  "schema",
+                  "command",
+                  "commandKey"
+                ],
+                "properties": {
+                  "installationRef": {
+                    "type": "string"
+                  },
+                  "environment": {
+                    "enum": [
+                      "live",
+                      "test"
+                    ]
+                  },
+                  "sellerRef": {
+                    "type": "string"
+                  },
+                  "schema": {
+                    "const": "documents.host.render.v1"
+                  },
+                  "digest": {
+                    "type": "string",
+                    "pattern": "^sha256:[0-9a-f]{64}$"
+                  },
+                  "commandKey": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  },
+                  "command": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": [
+                      "operation",
+                      "input"
+                    ],
+                    "properties": {
+                      "operation": {
+                        "enum": [
+                          "requestRender",
+                          "recordDeliveryAttempt"
+                        ]
+                      },
+                      "input": {
+                        "type": "object"
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed Billium result"
+          },
+          "default": {
+            "description": "Signed RFC 9457 problem"
+          }
+        }
+      }
+    },
     "/billium/v1/sellers/{sellerRef}/commercial-commands": {
       "post": {
         "operationId": "commercialCommands",

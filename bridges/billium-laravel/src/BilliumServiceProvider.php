@@ -4,10 +4,12 @@ declare(strict_types=1);
 
 namespace Billium\Laravel;
 
+use Billium\Laravel\Host\Endpoint;
 use Billium\Laravel\Wire\SignedTransport;
 use Illuminate\Contracts\Config\Repository;
 use Illuminate\Contracts\Foundation\Application;
 use Illuminate\Http\Client\Factory;
+use Illuminate\Routing\Router;
 use Illuminate\Support\ServiceProvider;
 use InvalidArgumentException;
 
@@ -36,6 +38,13 @@ final class BilliumServiceProvider extends ServiceProvider
                 self::configString($config, 'seller_ref'),
             );
         });
+    }
+
+    public function boot(Router $router, Repository $config): void
+    {
+        if ($config->get('billium.spi.enabled') === true) {
+            $router->post('/billium/host-spi/v1', Endpoint::class);
+        }
     }
 
     private static function configString(Repository $config, string $key): string

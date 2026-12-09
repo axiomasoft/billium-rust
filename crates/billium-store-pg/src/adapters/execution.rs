@@ -72,6 +72,7 @@ pub struct PgExecution {
     collection_guard: Option<Arc<dyn CollectionConsentGuard<FinancialContext>>>,
     absence: Option<Arc<dyn billium_execution::ProviderAbsenceVerifier<FinancialContext>>>,
     replay: Option<Arc<dyn billium_execution::OriginalReplayAuthority<FinancialContext>>>,
+    active_driver: Option<String>,
     driver: Option<Arc<dyn billium_execution::PaymentDriver<FinancialContext>>>,
     writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>,
     verifier: Option<Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>>,
@@ -86,6 +87,7 @@ impl PgExecution {
             collection_guard: None,
             absence: None,
             replay: None,
+            active_driver: None,
             driver: None,
             verifier: None,
         }
@@ -123,6 +125,12 @@ impl PgExecution {
         guard: Arc<dyn CollectionConsentGuard<FinancialContext>>,
     ) -> Self {
         self.collection_guard = Some(guard);
+        self
+    }
+
+    /// Limit new admissions to the configured driver after merchant rotation.
+    pub fn with_active_driver(mut self, driver_ref: String) -> Self {
+        self.active_driver = Some(driver_ref);
         self
     }
 
@@ -287,6 +295,7 @@ struct Reserve<'a> {
     ctx: &'a ExecutionContext,
     at: UtcTimestamp,
     lease: Result<WriterLease, ProblemCode>,
+    active_driver: Option<&'a str>,
 }
 
 impl FinancialOperation<TenantTx> for Reserve<'_> {
@@ -343,6 +352,12 @@ impl FinancialOperation<TenantTx> for Reserve<'_> {
         .await
         .map_err(unavailable)?;
         let merchant: MerchantRevision = JsonObject::parse(body.as_bytes())?.decode()?;
+        if self
+            .active_driver
+            .is_some_and(|driver| driver != merchant.driver_ref)
+        {
+            return Err(ProblemCode::CapabilityUnsupported.into());
+        }
         verify_lease(
             lease,
             &merchant,
@@ -440,6 +455,7 @@ impl CommandBus<ExecutionCommand<PaymentIntent>> for PgExecution {
                     ctx,
                     at: request.at,
                     lease,
+                    active_driver: self.active_driver.as_deref(),
                 },
             )
             .dispatch(&ctx.financial, &key, cmd)

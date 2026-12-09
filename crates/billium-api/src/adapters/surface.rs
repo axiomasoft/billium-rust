@@ -326,12 +326,28 @@ pub fn router_with_host_operations(
     bindings: LegacyBindings,
     operations: super::HostOperations,
 ) -> Result<Router, ProblemCode> {
-    if profile == HttpProfile::RemoteBillium
-        && !bindings.0.contains_key("billium.server.execution.execute")
-    {
+    router_with_host_spi(
+        host,
+        profile,
+        bindings,
+        operations,
+        super::HostSpi::default(),
+    )
+}
+
+/// Mount tenant-bound execution and rendering backed by installed host drivers.
+pub fn router_with_host_spi(
+    host: LedgerHost,
+    profile: HttpProfile,
+    bindings: LegacyBindings,
+    operations: super::HostOperations,
+    spi: super::HostSpi,
+) -> Result<Router, ProblemCode> {
+    let bound = |name: &str| bindings.0.contains_key(name);
+    if profile == HttpProfile::RemoteBillium && !bound("billium.server.execution.execute") {
         return Err(ProblemCode::ModuleUnavailable);
     }
-    Ok(assemble(host, profile, bindings, operations))
+    Ok(assemble(host, profile, bindings, operations, spi))
 }
 
 /// Mount the remote HTTP surface during recovery or before outgoing execution is enabled.
@@ -345,6 +361,7 @@ pub fn router_with_remote_operations(
         HttpProfile::RemoteBillium,
         bindings,
         operations,
+        super::HostSpi::default(),
     ))
 }
 
@@ -353,6 +370,7 @@ fn assemble(
     profile: HttpProfile,
     bindings: LegacyBindings,
     operations: super::HostOperations,
+    spi: super::HostSpi,
 ) -> Router {
     let bound = |name: &str| bindings.0.contains_key(name);
     let mut published = Published::default();
@@ -369,8 +387,7 @@ fn assemble(
             );
         }
     }
-    operations
-        .mount(router)
+    spi.mount(operations.mount(router))
         .layer(Extension(Arc::new(published)))
         .with_state(Arc::new(host))
 }

@@ -1,4 +1,6 @@
 mod commercial;
+mod spi;
+pub use spi::HostSpi;
 mod lifecycle;
 mod receivables;
 

@@ -32,7 +32,7 @@ pub async fn produce_artifact(
     storage: &dyn DocumentStorage,
     tax: &dyn TaxSnapshotPort,
 ) -> Result<StoredBlob, ProblemDetails> {
-    if renderer.version() != &input.request.renderer {
+    if !renderer.supports(&input.request.renderer) {
         return Err(ProblemCode::CapabilityUnsupported.into());
     }
     let snapshot = tax.resolve(scope, input).await.map_err(|p| p.code())?;

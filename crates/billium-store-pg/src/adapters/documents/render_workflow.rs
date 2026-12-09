@@ -12,6 +12,7 @@ use serde::de::DeserializeOwned;
 
 use super::{
     PgDocuments,
+    configured_render::{ConfiguredRender, Selection},
     render::{self, AttachRender, QueueDelivery, RENDER_MODULES, RenderRequestReceipt},
 };
 use crate::{
@@ -76,6 +77,51 @@ impl CommandBus<RenderDocument> for PgDocumentRendering {
             }
             let receipt: RenderRequestReceipt =
                 outcome(self.documents.dispatch(ctx, key, command.request).await?)?;
+            self.finish(ctx, receipt, at, command.completion_id).await
+        })
+    }
+}
+
+impl CommandBus<ConfiguredRender> for PgDocumentRendering {
+    type Context = FinancialContext;
+    type Receipt = ReadyRender;
+
+    fn dispatch<'a>(
+        &'a self,
+        ctx: &'a FinancialContext,
+        key: &'a str,
+        command: ConfiguredRender,
+    ) -> PortFuture<'a, ReadyRender> {
+        Box::pin(async move {
+            let at = command.request.at;
+            if command.completion_id.prefix() != "cmd"
+                || command.completion_id == command.request.id
+            {
+                return Err(ProblemCode::ValidationInvalid.into());
+            }
+            let receipt = Selection::dispatch(
+                &self.documents,
+                ctx,
+                key,
+                command.request,
+                self.renderer.as_ref(),
+            )
+            .await?;
+            self.finish(ctx, outcome(receipt)?, at, command.completion_id)
+                .await
+        })
+    }
+}
+
+impl PgDocumentRendering {
+    fn finish<'a>(
+        &'a self,
+        ctx: &'a FinancialContext,
+        receipt: RenderRequestReceipt,
+        at: billium_core::UtcTimestamp,
+        completion_id: billium_core::PrefixedUlid,
+    ) -> PortFuture<'a, ReadyRender> {
+        Box::pin(async move {
             let reference = receipt.render_request_ref;
 
             let mut tx = self
@@ -121,7 +167,7 @@ impl CommandBus<RenderDocument> for PgDocumentRendering {
                         ctx,
                         reference.as_str(),
                         DocumentCommand {
-                            id: command.completion_id,
+                            id: completion_id,
                             at,
                             input: AttachRender {
                                 request: reference.clone(),

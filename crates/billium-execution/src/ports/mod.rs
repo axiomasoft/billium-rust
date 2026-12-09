@@ -17,6 +17,11 @@ pub trait WriterAdmission<Scope>: Send + Sync {
 /// Host adapter for a qualified merchant. Resolve credentials by their frozen
 /// locator and verify provider evidence against the exact attempt before confirming.
 pub trait PaymentDriver<Scope>: Send + Sync {
+    /// Check the installed revision and action before recording new provider work.
+    fn supports(&self, _: &crate::MerchantRevision, _: crate::PaymentAction) -> bool {
+        true
+    }
+
     /// Perform the specified action using the attempt reference as provider key.
     fn perform<'a>(
         &'a self,

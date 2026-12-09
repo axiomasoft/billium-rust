@@ -17,7 +17,8 @@ pub struct RenderVersion {
 }
 
 impl RenderVersion {
-    fn valid(&self) -> bool {
+    /// Check the published revision coordinates before admitting work.
+    pub fn is_valid(&self) -> bool {
         valid_reference(&self.name) && valid_reference(&self.version) && valid_digest(&self.digest)
     }
 }
@@ -40,8 +41,8 @@ impl RequestRender {
     /// Check the input before admitting work or calling a host port.
     pub fn validate(&self) -> Result<(), ProblemCode> {
         if self.legal_document_ref.prefix() != "doc"
-            || !self.template.valid()
-            || !self.renderer.valid()
+            || !self.template.is_valid()
+            || !self.renderer.is_valid()
             || !valid_reference(&self.locale)
         {
             return Err(ProblemCode::ValidationInvalid);

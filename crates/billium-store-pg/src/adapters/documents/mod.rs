@@ -1,4 +1,6 @@
 mod catalog;
+mod configured_render;
+pub use configured_render::{ConfiguredRender, RenderCoordinates};
 mod issue;
 mod render;
 mod render_workflow;

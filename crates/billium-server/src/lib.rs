@@ -10,9 +10,11 @@ mod application;
 mod history;
 use adapters::lifecycle::{self, Readiness};
 use application::Composition;
+#[path = "adapters/host_spi/mod.rs"]
+mod host_spi;
 use billium_api::{
     AccountingSubscriber, HOST_OPERATIONS_OPENAPI, HostOperations, HttpProfile, LEGACY_OPENAPI,
-    LedgerHost, accounting_router, ledger_bindings, router_with_host_operations,
+    LedgerHost, accounting_router, ledger_bindings, router_with_host_spi,
     router_with_remote_operations,
 };
 use billium_core::UtcTimestamp;
@@ -38,6 +40,8 @@ struct HostConfig {
     history_import: Option<history::HistoryConfig>,
     #[serde(default)]
     host_operations: HostOperations,
+    #[serde(default)]
+    host_spi: host_spi::SpiConfig,
     accounting_subscriber: Option<accounting::ExportConfig>,
     accounting_tax_context: Option<billium_platform::JsonObject>,
     #[serde(default)]
@@ -198,6 +202,11 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         financial: context.financial.clone(),
         grant: context.grant.clone(),
     };
+    let spi = config.host_spi.build(
+        &store,
+        &context.financial,
+        Ed25519Signer::new(config.server_kid.clone(), signer.clone()),
+    )?;
     let host = LedgerHost {
         store,
         context,
@@ -208,7 +217,7 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         router_with_remote_operations(host, config.host_operations)?
     } else {
         let bindings = ledger_bindings(host.store.clone())?;
-        router_with_host_operations(host, config.profile, bindings, config.host_operations)?
+        router_with_host_spi(host, config.profile, bindings, config.host_operations, spi)?
     };
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     let workers = JoinSet::new();

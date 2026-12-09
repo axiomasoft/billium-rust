@@ -145,3 +145,6 @@
 - [PASS-2] P7.3 §6.3 · docs/operations/server.md:27 · Compare p95, throughput and SQL plans at identical load with the pinned PHP `billium.bench.query_plans.v1` scenarios.
 - [PASS-2] P7.3 §6.3 · crates/billium-server/src/application/mod.rs:1 · Verify credential rollover and attachment changes during recovery. Exercise outgoing activation only with a real qualified WriterAdmission/payment driver and external retirement evidence.
 - [PASS-2] P7.3 §6.4 · plan/phases/phase-07-delivery/P7.3-operations.md:69 · Independent reviewer reruns the full scoped gate on the candidate SHA and records the result.
+
+- [PASS-2] P7.2b · crates/billium-server/tests/host_spi.rs:1 · §6b.3. Exercise callback loss/redelivery, missing bindings, signing key rotation and two tenants through real Laravel DI and Rust. Extend PG 19 coverage for concurrent dispatch recovery, lost replies, restarts and cross-tenant FORCE RLS.
+- [PASS-2] P7.2b · plan/phases/phase-07-delivery/P7.2-laravel-bridge.md:91 · §6b.4. Independent reviewer reproduces §5b at the candidate SHA and records the result.

@@ -60,6 +60,7 @@ struct Start<'a> {
     ctx: &'a ExecutionContext,
     reservation: Result<Reservation, ProblemCode>,
     lease: Result<WriterLease, ProblemCode>,
+    driver: Option<&'a dyn billium_execution::PaymentDriver<crate::FinancialContext>>,
     at: UtcTimestamp,
 }
 
@@ -116,6 +117,12 @@ impl FinancialOperation<TenantTx> for Start<'_> {
                 session.authority_epoch,
                 now.parse().map_err(|_| ProblemCode::LookupUnavailable)?,
             )?;
+            if !self
+                .driver
+                .is_some_and(|driver| driver.supports(&root.admission.merchant, op.action))
+            {
+                return Err(ProblemCode::CapabilityUnsupported.into());
+            }
             if op.action == PaymentAction::Refund {
                 crate::adapters::financial_runner::admit_modules(
                     tx,
@@ -311,6 +318,7 @@ impl CommandBus<DispatchPayment> for PgExecution {
                 reservation,
                 at: command.at,
                 lease,
+                driver: self.driver.as_deref(),
             };
             let receipt = PgFinancialRunner::new(self.store.clone(), start)
                 .dispatch(&ctx.financial, &key, cmd)

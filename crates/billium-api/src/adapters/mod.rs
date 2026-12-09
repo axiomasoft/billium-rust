@@ -5,12 +5,13 @@ pub use accounting::{AccountingSubscriber, accounting_router};
 mod documents;
 mod fiscal;
 mod host;
-pub use host::{HostOperations, module_lifecycle_routes};
+pub use host::{HostOperations, HostSpi, module_lifecycle_routes};
 mod reallocations;
 mod surface;
 pub use surface::{
     HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse,
-    router_with_host_operations, router_with_legacy, router_with_remote_operations,
+    router_with_host_operations, router_with_host_spi, router_with_legacy,
+    router_with_remote_operations,
 };
 
 pub use fiscal::router_with_fiscal;

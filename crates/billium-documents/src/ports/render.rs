@@ -38,6 +38,11 @@ pub trait DocumentRenderer: Send + Sync {
     /// Implementation identity supplied by the host.
     fn version(&self) -> &RenderVersion;
 
+    /// Whether this host can still run the frozen renderer revision.
+    fn supports(&self, version: &RenderVersion) -> bool {
+        self.version() == version
+    }
+
     /// Produce bytes from the issued basis.
     fn render<'a>(
         &'a self,

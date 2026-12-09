@@ -3,7 +3,7 @@ pub use collection::{PgCollection, PgDunning};
 mod execution;
 pub use execution::{ExecutionContext, PgExecution, PgFiscal, ReadReservation};
 mod documents;
-pub use documents::{PgDocumentRendering, PgDocuments};
+pub use documents::{ConfiguredRender, PgDocumentRendering, PgDocuments, RenderCoordinates};
 mod observations;
 pub use observations::*;
 mod receivables;

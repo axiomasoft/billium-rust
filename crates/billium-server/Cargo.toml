@@ -9,18 +9,24 @@ publish.workspace = true
 workspace = true
 
 [features]
-remote = ["dep:reqwest"]
+remote = []
 
 [dependencies]
-reqwest = { workspace = true, optional = true }
+reqwest = { workspace = true }
 axum.workspace = true
 billium-api = { path = "../billium-api" }
 billium-core = { path = "../billium-core" }
+billium-documents = { path = "../billium-documents" }
+billium-execution = { path = "../billium-execution" }
+billium-ports = { path = "../billium-ports" }
+base64.workspace = true
+getrandom = "0.4"
 billium-platform = { path = "../billium-platform" }
 billium-store-pg = { path = "../billium-store-pg" }
 billium-wire = { path = "../billium-wire" }
 ed25519-dalek.workspace = true
 hex.workspace = true
+jiff.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 sqlx.workspace = true
