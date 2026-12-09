@@ -46,7 +46,7 @@
 | P7.2a | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
 | P7.2b | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
 | P7.3 | [P7.3 Сборка профилей и эксплуатация](plan/phases/phase-07-delivery/P7.3-operations.md) | GA | [PENDING] | — | — |
-| P8.1a | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [PENDING] | — | — |
+| P8.1a | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [DONE] | [PASS-1: CORE] | `f8510209630d` |
 | P8.1b | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [PENDING] | — | — |
 | P8.2 | [P8.2 Потребительские сценарии и межъязыковой паритет](plan/phases/phase-08-migration/P8.2-parity-gate.md) | GA | [PENDING] | — | — |
 | P8.3 | [P8.3 Смена владельца и выпуск GA](plan/phases/phase-08-migration/P8.3-authority-cutover.md) | GA | [PENDING] | — | — |
