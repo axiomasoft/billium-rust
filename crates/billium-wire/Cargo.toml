@@ -1,0 +1,19 @@
+[package]
+name = "billium-wire"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+base64.workspace = true
+billium-core = { path = "../billium-core" }
+billium-ports = { path = "../billium-ports" }
+ed25519-dalek = { workspace = true, features = ["zeroize"] }
+thiserror.workspace = true
+
+[dev-dependencies]
+hex.workspace = true
