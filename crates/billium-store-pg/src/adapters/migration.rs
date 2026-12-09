@@ -123,6 +123,11 @@ pub async fn migrate_platform(
             "provider attempts",
             include_str!("../../../../migrations/execution/0020_provider_attempt.sql"),
         ),
+        (
+            22,
+            "callback custody and charge effects",
+            include_str!("../../../../migrations/execution/0022_callback_custody.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

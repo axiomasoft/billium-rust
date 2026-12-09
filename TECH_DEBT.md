@@ -98,3 +98,7 @@
 
 - [PASS-2] P5.1b §6b.3 — `crates/billium-store-pg/tests/execution_admission/provider.rs:1`. Reproduce restart after provider effect, competing workers, callback/lookup races, provider TTL expiry independent of worker lease and cross-scope FORCE RLS.
 - [PASS-2] P5.1b §6b.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
+
+- [PASS-2] P5.2a §6a.3 — `crates/billium-store-pg/src/adapters/execution/callback.rs:1`. Exercise incomplete identity, changed source lineage, out-of-order material, unknown originals and retained-frame repair. Extend the immediate-charge reducer to child and cumulative material.
+- [PASS-2] P5.2a PG19 — `crates/billium-store-pg/tests/callback_custody.rs:1`. Cover restart between custody and reduction, competing reducers, callback versus provider lookup and cross-tenant/seller RLS.
+- [PASS-2] P5.2a §6a.4 — `plan/phases/phase-05-execution/P5.2-evidence-repair.md:1`. Independent reviewer reruns §5a on the candidate SHA and records the result.

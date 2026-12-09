@@ -1,3 +1,4 @@
+mod callback;
 mod provider;
 
 use super::{
@@ -56,6 +57,7 @@ pub struct PgExecution {
     store: PgStore,
     driver: Option<Arc<dyn billium_execution::PaymentDriver<FinancialContext>>>,
     writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>,
+    verifier: Option<Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>>,
 }
 
 impl PgExecution {
@@ -65,8 +67,18 @@ impl PgExecution {
             store,
             writer,
             driver: None,
+            verifier: None,
         }
     }
+    /// Install the qualified archive reader and provider signature verifier.
+    pub fn with_callback_verifier(
+        mut self,
+        verifier: Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>,
+    ) -> Self {
+        self.verifier = Some(verifier);
+        self
+    }
+
     /// Install the host provider transport for this execution service.
     pub fn with_driver(
         mut self,

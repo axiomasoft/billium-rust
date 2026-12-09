@@ -201,7 +201,15 @@ impl FinancialOperation<TenantTx> for Finish<'_> {
         .map_err(unavailable)?
         .rows_affected();
         if changed != 1 {
-            return Err(ProblemCode::RecoveryRequired.into());
+            let stored: Option<String> =
+                sqlx::query_scalar("SELECT outcome FROM billium_execution_attempt WHERE id=$1")
+                    .bind(attempt.attempt_ref.as_str())
+                    .fetch_one(tx.conn())
+                    .await
+                    .map_err(unavailable)?;
+            if stored.as_deref() != Some(outcome) {
+                return Err(ProblemCode::RecoveryRequired.into());
+            }
         }
         let release = match self.outcome {
             ProviderOutcome::Declined => matches!(
@@ -213,7 +221,7 @@ impl FinancialOperation<TenantTx> for Finish<'_> {
                 PaymentAction::Void | PaymentAction::Cancel
             ),
         };
-        if release {
+        if changed == 1 && release {
             sqlx::query(
                 "UPDATE billium_execution_capacity SET held_minor=held_minor-$1
                 WHERE namespace=(SELECT namespace FROM billium_execution_attempt WHERE id=$2)",

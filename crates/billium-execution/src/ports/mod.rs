@@ -32,3 +32,17 @@ pub trait PaymentDriver<Scope>: Send + Sync {
         attempt: &'a crate::PaymentAttempt,
     ) -> PortFuture<'a, crate::ProviderOutcome>;
 }
+
+/// Host SPI for the original merchant's authenticated callback format.
+pub trait CallbackVerifier<Scope>: Send + Sync {
+    /// Resolve the archive within this scope, check its byte digest, verify the
+    /// original provider signature and return only a successful immediate charge.
+    /// Archive access and verification run outside the reducer transaction.
+    fn verify_charge<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        merchant: &'a crate::MerchantRevision,
+        evidence: &'a crate::ArchivedCallback,
+    ) -> PortFuture<'a, crate::VerifiedCharge>;
+}
