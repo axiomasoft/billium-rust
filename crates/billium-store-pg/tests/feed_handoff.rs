@@ -20,9 +20,13 @@ use billium_store_pg::{
 use billium_testkit::TestPg19;
 use billium_wire::{Ed25519Signer, Ed25519Verifier};
 use ed25519_dalek::SigningKey;
+use sqlx::{Connection, PgConnection};
+use tokio::sync::Notify;
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/lock_wait.rs"]
+mod lock_wait;
 mod support;
 use support::{Fixture, TENANT};
 
@@ -78,7 +82,11 @@ impl FinancialOperation<TenantTx> for Publish {
     }
 }
 
-struct JournalSnapshot;
+#[derive(Default)]
+struct JournalSnapshot {
+    entered: Notify,
+    resume: Notify,
+}
 
 impl FeedSnapshotSource<TenantTx> for JournalSnapshot {
     fn snapshot<'a>(
@@ -89,6 +97,8 @@ impl FeedSnapshotSource<TenantTx> for JournalSnapshot {
     ) -> PortFuture<'a, Vec<JsonObject>> {
         Box::pin(async move {
             assert_eq!(key, SNAPSHOT);
+            self.entered.notify_one();
+            self.resume.notified().await;
             let rows: Vec<String> = sqlx::query_scalar(
                 "SELECT jsonb_build_object('receiptRef', receipt_id)::text FROM billium_money_commit_log ORDER BY commit_no",
             ).fetch_all(tx.conn()).await.map_err(|_| ProblemCode::LookupUnavailable)?;
@@ -131,17 +141,19 @@ async fn scoped_bootstrap_hands_off_to_the_complete_filtered_tail() -> Result<()
             certificate: "certificate:1".into(),
         }),
     };
-    let sign_key = SigningKey::from_bytes(&[39; 32]);
-    let verifier = Ed25519Verifier::new([("fixture".into(), sign_key.verifying_key())].into());
-    let feed = PgFeed::new(
-        store.clone(),
-        Arc::new(Ed25519Signer::new("fixture".into(), sign_key)),
-        Arc::new(verifier),
-        CATALOG,
-        NonZeroU32::new(60).expect("positive lease"),
-    )
-    .with_snapshot_source(Arc::new(JournalSnapshot));
-
+    let reader = |store| {
+        let sign_key = SigningKey::from_bytes(&[39; 32]);
+        let verifier = Ed25519Verifier::new([("fixture".into(), sign_key.verifying_key())].into());
+        PgFeed::new(
+            store,
+            Arc::new(Ed25519Signer::new("fixture".into(), sign_key)),
+            Arc::new(verifier),
+            CATALOG,
+            NonZeroU32::new(60).unwrap(),
+        )
+    };
+    let snapshot_source = Arc::new(JournalSnapshot::default());
+    let feed = reader(store.clone()).with_snapshot_source(snapshot_source.clone());
     let id = |prefix, seed| PrefixedUlid::from_parts(prefix, 0, 0, seed);
     let publish = async |seed, topic| {
         let writer = PgFinancialRunner::new(
@@ -194,10 +206,34 @@ async fn scoped_bootstrap_hands_off_to_the_complete_filtered_tail() -> Result<()
             snapshot_ref: id("snp", seed)?,
         })
     };
-    let snapshot = feed
-        .dispatch(&scope, "bootstrap", bootstrap(1)?)
-        .await
-        .map_err(|problem| format!("{problem:?}"))?;
+    let (_, competing) = fixture.connect().await?;
+    let unavailable = reader(competing.clone());
+    assert_eq!(
+        unavailable
+            .dispatch(&scope, "bootstrap", bootstrap(1)?)
+            .await
+            .unwrap_err(),
+        ProblemCode::RecoveryRequired.into()
+    );
+    let prune = || PruneEvents {
+        before: "2026-10-29T00:00:00Z".parse().expect("cutoff"),
+        limit: 100,
+    };
+    let mut admin = PgConnection::connect(&pg.admin_url()).await?;
+    let race = async {
+        snapshot_source.entered.notified().await;
+        let pruning = competing.dispatch(&scope, "concurrent-prune", prune());
+        let release = async {
+            lock_wait::blocked_writer(&mut admin).await.unwrap();
+            snapshot_source.resume.notify_one();
+        };
+        let (count, ()) = tokio::join!(pruning, release);
+        assert_eq!(count.unwrap(), 1);
+    };
+    let (snapshot, ()) = tokio::join!(feed.dispatch(&scope, "bootstrap", bootstrap(1)?), race);
+    let snapshot = snapshot.unwrap();
+    let (_, fresh) = fixture.connect().await?;
+    let feed = reader(fresh);
     assert_eq!(
         snapshot,
         feed.dispatch(&scope, "bootstrap", bootstrap(2)?)
@@ -219,16 +255,12 @@ async fn scoped_bootstrap_hands_off_to_the_complete_filtered_tail() -> Result<()
             .await
             .map_err(|problem| format!("{problem:?}"))?;
     }
-    let prune = || PruneEvents {
-        before: "2026-10-29T00:00:00Z".parse().expect("cutoff"),
-        limit: 100,
-    };
     assert_eq!(
         store
             .dispatch(&scope, "prune-active", prune())
             .await
-            .map_err(|problem| format!("{problem:?}"))?,
-        1
+            .unwrap(),
+        0
     );
     for _ in 0..2 {
         feed.dispatch(
@@ -282,10 +314,73 @@ async fn scoped_bootstrap_hands_off_to_the_complete_filtered_tail() -> Result<()
             .map_err(|problem| format!("{problem:?}"))?,
         3
     );
-    assert!(
-        started.elapsed() < Duration::from_secs(5),
-        "smoke took {:?}",
-        started.elapsed()
+    assert!(started.elapsed() < Duration::from_secs(5));
+    let mut replay_only = open(9)?;
+    replay_only.filter.event_types = vec![UNSELECTED.into()];
+    let replay_only = feed
+        .dispatch(&scope, "replay-only", replay_only)
+        .await
+        .unwrap();
+    let mut cmd = bootstrap(9)?;
+    cmd.reference = replay_only.reference;
+    assert_eq!(
+        feed.dispatch(&scope, "past-floor", cmd).await.unwrap_err(),
+        ProblemCode::RecoveryRequired.into()
+    );
+    let mut changed = read(third.next_cursor.token.clone());
+    changed.reference.selection_digest = format!("sha256:{}", "0".repeat(64));
+    assert_eq!(
+        feed.execute(&scope, changed).await.unwrap_err(),
+        ProblemCode::RecoveryRequired.into()
+    );
+
+    // Hold the lower xid open while another writer commits a higher xid.
+    let mut early = competing.begin_write(&scope).await?;
+    sqlx::query(
+        "INSERT INTO billium_outbox_event(id,receipt_id,type,occurred_at,payload)
+        VALUES ($1,$2,$3,now(),'{}')",
+    )
+    .bind(id("evt", 5)?.as_str())
+    .bind(id("cmd", 1)?.as_str())
+    .bind(SELECTED)
+    .execute(early.conn())
+    .await?;
+    publish(6, SELECTED).await?;
+    let token = third.next_cursor.token;
+    let pending = feed.execute(&scope, read(token.clone())).await.unwrap();
+    assert!(pending.events.is_empty());
+    assert_eq!(pending.next_cursor.position, third.next_cursor.position);
+    early.commit().await?;
+    let first = feed.execute(&scope, read(token)).await.unwrap();
+    assert_eq!(first.events[0].id, id("evt", 5)?);
+    let (_, fresh) = fixture.connect().await?;
+    let fresh = reader(fresh);
+    let second = fresh
+        .execute(&scope, read(first.next_cursor.token))
+        .await
+        .unwrap();
+    assert_eq!(second.events[0].id, id("evt", 6)?);
+    assert!(!second.has_more);
+
+    let feed = reader(store.clone()).with_snapshot_source(snapshot_source.clone());
+    snapshot_source.resume.notify_one();
+    let expired = feed
+        .dispatch(&scope, "will-expire", bootstrap(10)?)
+        .await
+        .unwrap();
+    sqlx::query("UPDATE billing_test.billium_feed_bootstrap_lease SET expires_at=now()-interval '1 second' WHERE id=$1")
+        .bind(expired.lease_ref.as_str()).execute(&mut admin).await?;
+    assert_eq!(
+        feed.execute(&scope, read(expired.cursor.token))
+            .await
+            .unwrap_err(),
+        ProblemCode::RecoveryRequired.into()
+    );
+    assert_eq!(
+        feed.dispatch(&scope, "will-expire", bootstrap(10)?)
+            .await
+            .unwrap_err(),
+        ProblemCode::RecoveryRequired.into()
     );
     Ok(())
 }

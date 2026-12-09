@@ -2,11 +2,7 @@
 //! |---|---|---|
 //! | Billium a3910f4, IdempotencyStoreTest::test_replay_after_restart_returns_the_original_receipt | Purge pool and rebuild runner | Same ID and body, one effect, changed input returns the original conflict |
 //! | Billium a3910f4, OperationRunnerTest and migrations 100001, 100005–100007 | Commit or refuse and repair opaque lookup | Accepted root has one journal row and event, refused root keeps only its receipt, repeated repair restores the original |
-use std::{
-    collections::BTreeMap,
-    error::Error,
-    time::{Duration, Instant},
-};
+use std::{collections::BTreeMap, error::Error, time::Instant};
 
 use billium_core::{DecimalId, PrefixedUlid, ProblemCode};
 use billium_platform::{
@@ -25,6 +21,14 @@ use sqlx::{Connection, PgConnection};
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/crash.rs"]
+mod crash;
+#[path = "support/lock_wait.rs"]
+mod lock_wait;
+#[path = "support/receipt_backfill.rs"]
+mod receipt_backfill;
+#[path = "support/receipt_process.rs"]
+mod receipt_process;
 mod support;
 use active_session::install_active_session;
 use support::{Fixture, TENANT};
@@ -35,9 +39,15 @@ const EXPECTED: &str =
 
 enum Effect {
     Accept,
+    Live,
     Refuse,
     ProjectionFailure,
     ReplayOnly,
+    ProcessExit,
+    Pause {
+        entered: std::sync::Arc<tokio::sync::Notify>,
+        resume: std::sync::Arc<tokio::sync::Notify>,
+    },
 }
 
 impl FinancialOperation<TenantTx> for Effect {
@@ -77,7 +87,11 @@ impl FinancialOperation<TenantTx> for Effect {
         };
         Ok(AppliedCommand {
             class: "test.receipt".into(),
-            body: JsonObject::parse(BODY.as_bytes())?,
+            body: if matches!(self, Self::Live) {
+                JsonObject::parse(br#"{"receiptRef":"opaque/live"}"#)?
+            } else {
+                JsonObject::parse(BODY.as_bytes())?
+            },
             events: vec![event],
         })
     }
@@ -95,6 +109,13 @@ impl FinancialOperation<TenantTx> for Effect {
         .execute(tx.conn())
         .await
         .map_err(|_| ProblemCode::LookupUnavailable)?;
+        if matches!(self, Self::ProcessExit) {
+            std::process::exit(receipt_process::BEFORE_COMMIT);
+        }
+        if let Self::Pause { entered, resume } = self {
+            entered.notify_one();
+            resume.notified().await;
+        }
         if matches!(self, Self::ProjectionFailure) {
             return Err(ProblemCode::LookupUnavailable);
         }
@@ -123,15 +144,8 @@ impl ModuleTransitionEvidence<TenantTx> for InstalledLedger {
     }
 }
 
-#[tokio::test]
-async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error>> {
-    let pg = TestPg19::shared()?;
-    let started = Instant::now();
-    let fixture = Fixture::install(pg).await?;
-    let (pool, store) = fixture.connect().await?;
-    let scope = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
-    install_active_session(pg, &store, &scope).await?;
-    let mut ctx = FinancialContext {
+fn context(scope: TenantScope) -> Result<FinancialContext, Box<dyn Error>> {
+    Ok(FinancialContext {
         scope: scope.clone(),
         session: Some(AdoptedSession {
             scope,
@@ -143,13 +157,75 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
             epoch: 1,
             certificate: "certificate:1".into(),
         }),
-    };
+    })
+}
+
+#[tokio::test]
+async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error>> {
+    if let Some(url) = receipt_process::child_url() {
+        return receipt_process::child(&url).await;
+    }
+    let pg = TestPg19::shared()?;
+    let started = Instant::now();
+    let fixture = Fixture::install(pg).await?;
+    let (pool, store) = fixture.connect().await?;
+    let scope = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
+    install_active_session(pg, &store, &scope).await?;
+    let mut ctx = context(scope)?;
     let runner = PgFinancialRunner::new(store.clone(), Effect::Accept);
-    let first = runner
-        .dispatch(&ctx, "k-restart", command(1, b"{}")?)
-        .await
-        .expect("admitted");
-    assert!(!first.replayed);
+    let crash_start = Instant::now();
+    receipt_process::verify(pg, &store).await?;
+    let (_, other_store) = fixture.connect().await?;
+    let entered = std::sync::Arc::new(tokio::sync::Notify::new());
+    let interrupted = PgFinancialRunner::new(
+        other_store.clone(),
+        Effect::Pause {
+            entered: entered.clone(),
+            resume: Default::default(),
+        },
+    );
+    let mut victim = PgConnection::connect(&pg.admin_url()).await?;
+    {
+        let pending = interrupted.dispatch(&ctx, "k-restart", command(1, b"{}")?);
+        tokio::pin!(pending);
+        tokio::select! {
+            result = &mut pending => panic!("unexpected commit: {result:?}"),
+            () = entered.notified() => crash::recover(pg,&mut victim).await?,
+        }
+    }
+    let first_restart = crash_start.elapsed();
+    let resume = std::sync::Arc::new(tokio::sync::Notify::new());
+    let winner = PgFinancialRunner::new(
+        store.clone(),
+        Effect::Pause {
+            entered: entered.clone(),
+            resume: resume.clone(),
+        },
+    );
+    let competitor = PgFinancialRunner::new(other_store, Effect::ReplayOnly);
+    let mut observer = PgConnection::connect(&pg.admin_url()).await?;
+    let contend = async {
+        entered.notified().await;
+        let release = async {
+            lock_wait::blocked_writer(&mut observer).await.unwrap();
+            resume.notify_one();
+        };
+        let (receipt, ()) = tokio::join!(
+            competitor.dispatch(&ctx, "k-restart", command(4, b"{}").unwrap()),
+            release
+        );
+        receipt.unwrap()
+    };
+    let (a, duplicate) = tokio::time::timeout(std::time::Duration::from_secs(5), async {
+        tokio::join!(
+            winner.dispatch(&ctx, "k-restart", command(1, b"{}").unwrap()),
+            contend
+        )
+    })
+    .await?;
+    let first = a.unwrap();
+    assert!(!first.replayed && duplicate.replayed);
+    assert_eq!(first.id, duplicate.id);
     assert_eq!(first.result.canonical()?, EXPECTED);
     let refused = PgFinancialRunner::new(store.clone(), Effect::Refuse)
         .dispatch(&ctx, "k-stored", command(2, br#"{"action":2}"#)?)
@@ -165,6 +241,9 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
         .expect_err("projection aborts root");
     assert_eq!(failed, ProblemCode::LookupUnavailable.into());
 
+    let backfill_start = Instant::now();
+    receipt_backfill::resume(pg, &fixture, &store, &ctx).await?;
+    let backfill = backfill_start.elapsed();
     let lifecycle = PgModuleLifecycle::new(store.clone(), InstalledLedger)?;
     let operator = ModuleOperator {
         scope: ctx.scope.clone(),
@@ -238,6 +317,10 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
     pool.close().await;
     let (_, store) = fixture.connect().await?;
     let runner = PgFinancialRunner::new(store.clone(), Effect::ReplayOnly);
+    let recovery_start = Instant::now();
+    let mut victim = PgConnection::connect(&pg.admin_url()).await?;
+    crash::recover(pg, &mut victim).await?;
+    let recoveries = first_restart + recovery_start.elapsed();
     ctx.session = None;
     let replay = runner
         .dispatch(&ctx, "k-restart", command(4, b"{}")?)
@@ -287,46 +370,16 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
         (SELECT count(*) FROM billium_money_commit_log WHERE kind='ledger.test_effect' AND session_epoch=1),
         (SELECT count(*) FROM billium_outbox_event)")
         .fetch_one(read.conn()).await?;
-    assert_eq!(rows, (3, 1, 1, 1, 2));
+    assert_eq!(rows, (1005, 2, 2, 2, 3));
     let payload: String = sqlx::query_scalar("SELECT payload FROM billium_outbox_event WHERE type='obligation.created.v1' AND receipt_id=$1")
         .bind(first.id.as_str()).fetch_one(read.conn()).await?;
     assert_eq!(payload, r#"{"effect":"once"}"#);
     read.commit().await?;
 
-    // Reproduce an installation with historical receipts and a freshly expanded lookup table.
-    let mut owner = PgConnection::connect(&pg.admin_url()).await?;
-    sqlx::query("TRUNCATE billing_test.billium_opaque_receipt_lookup")
-        .execute(&mut owner)
-        .await?;
-    assert_eq!(
-        store
-            .execute(&ctx.scope, lookup()?)
-            .await
-            .expect("before backfill"),
-        None
+    let elapsed = started.elapsed() - recoveries - backfill;
+    assert!(
+        elapsed < std::time::Duration::from_secs(5),
+        "receipt smoke took {elapsed:?}"
     );
-    for _ in 0..2 {
-        assert_eq!(
-            store
-                .dispatch(
-                    &ctx.scope,
-                    first.id.as_str(),
-                    BackfillReceiptLookup { after: None }
-                )
-                .await
-                .expect("bounded backfill"),
-            None
-        );
-    }
-    assert_eq!(
-        store
-            .execute(&ctx.scope, lookup()?)
-            .await
-            .expect("repaired lookup"),
-        Some(first)
-    );
-    let elapsed = started.elapsed();
-    eprintln!("financial receipt smoke with PG 19 ready: {elapsed:?}");
-    assert!(elapsed < Duration::from_secs(5), "smoke took {elapsed:?}");
     Ok(())
 }

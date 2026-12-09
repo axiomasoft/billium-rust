@@ -21,6 +21,12 @@ use sqlx::{Connection, PgConnection};
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/crash.rs"]
+mod crash;
+#[path = "support/dependency_retry.rs"]
+mod dependency_retry;
+#[path = "support/relay_backlog.rs"]
+mod relay_backlog;
 mod support;
 use support::{Fixture, TENANT};
 
@@ -93,14 +99,23 @@ impl EventPublisher for Publisher {
 }
 
 fn envelope(evidence: &str) -> Result<String, JcsError> {
+    observation_bytes(evidence, "evt-L1-1", "L1", 1)
+}
+
+fn observation_bytes(
+    evidence: &str,
+    event: &str,
+    lineage: &str,
+    sequence: i64,
+) -> Result<String, JcsError> {
     let source = format!(
         concat!(
-            r#"{{"environment":"test","eventId":"evt-L1-1","evidenceRef":"{}","installationRef":"inst","#,
-            r#""operationRef":"operation-1","operationRevision":1,"partitionRef":"part-1","#,
+            r#"{{"environment":"test","eventId":"{}","evidenceRef":"{}","installationRef":"inst","#,
+            r#""operationRef":"operation-1","operationRevision":{},"partitionRef":"part-1","#,
             r#""providerAccountRef":"account-1","sellerRef":"seller-a","sourceAuthority":"provider","#,
-            r#""sourceLineage":"L1","sourceSequence":1}}"#,
+            r#""sourceLineage":"{}","sourceSequence":{}}}"#,
         ),
-        evidence
+        event, evidence, sequence, lineage, sequence
     );
     let digest = scan_json_strict(source.as_bytes())?.envelope_digest("contentDigest")?;
     Ok(format!(r#"{{"contentDigest":"{digest}",{}"#, &source[1..]))
@@ -238,6 +253,12 @@ async fn relay_and_inbox_preserve_custody_after_lost_ack() -> Result<(), Box<dyn
     assert!(
         matches!(claim, DeliveryResult::Claimed(rows) if rows.len() == 1 && rows[0].attempt == 1)
     );
+    let recovery_start = Instant::now();
+    crash::recover(pg, &mut owner).await?;
+    let first_restart = recovery_start.elapsed();
+    owner = PgConnection::connect(&pg.admin_url()).await?;
+    let (_, resumed) = fixture.connect().await?;
+    let relay = PgRelay::new(resumed, DESTINATION.into(), 60, 5, 10)?;
     let after_expiry: UtcTimestamp = "2099-01-01T00:01:00Z".parse()?;
     for (seed, lane, attempt) in [(2, DeliveryLane::Event, 2), (3, DeliveryLane::Command, 1)] {
         let report = relay
@@ -260,6 +281,25 @@ async fn relay_and_inbox_preserve_custody_after_lost_ack() -> Result<(), Box<dyn
             ),
             (1, 1, 0, 0)
         );
+    }
+    let recovery_start = Instant::now();
+    crash::recover(pg, &mut owner).await?;
+    owner = PgConnection::connect(&pg.admin_url()).await?;
+    let restart_time = first_restart + recovery_start.elapsed();
+    for lane in [DeliveryLane::Event, DeliveryLane::Command] {
+        let result = relay
+            .dispatch(
+                &scope,
+                id("lse", 40)?.as_str(),
+                DeliveryCommand::Claim {
+                    lane,
+                    limit: 10,
+                    now: after_expiry,
+                },
+            )
+            .await
+            .unwrap();
+        assert!(matches!(result,DeliveryResult::Claimed(rows) if rows.is_empty()));
     }
     let old = relay
         .dispatch(
@@ -298,9 +338,17 @@ async fn relay_and_inbox_preserve_custody_after_lost_ack() -> Result<(), Box<dyn
     assert_eq!(commands, 1);
     eprintln!("Scoped custody and relay smoke: {:?}", started.elapsed());
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() - restart_time < Duration::from_secs(5),
         "smoke ran in {:?}",
         started.elapsed()
     );
+    relay_backlog::verify(&fixture, &store, &scope, &mut owner).await?;
+    context
+        .grant
+        .origin
+        .as_mut()
+        .expect("qualified origin")
+        .owner = "owner-1".into();
+    dependency_retry::verify(&store, &mut context).await?;
     Ok(())
 }

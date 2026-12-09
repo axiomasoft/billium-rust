@@ -18,6 +18,24 @@
 
 - [PASS-2] P1.4 §6.3 — `crates/billium-store-pg/src/adapters/authority.rs:236`, `crates/billium-store-pg/src/adapters/module_lifecycle.rs:155`. Проверить на PG 19 устаревшие epoch/generation, отсутствующие и неполные свидетельства, failed seed, recovery/retire с каскадом и блокерами, конкурентный reserve/retry по обе стороны cutover и после restart, изоляцию tenant/seller/environment/namespace под FORCE RLS. Сверить итоговые привязки, journal, квитанции и публикации.
 - [PASS-2] P1.4 §6.4 — `plan/phases/phase-01-platform/P1.4-module-authority.md:69`. Независимый ревьюер cp1 повторяет scoped gate с базой `0baecee` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+- [PASS-2] P0.1 §6.3 — `plan/phases/phase-00-foundation/P0.1-workspace-gate.md:69`. Исполнитель проверяет превышение бюджета, ошибку Clippy и пустой список пакетов во временном checkout. Для закрытия приложить три ненулевых кода выхода.
+- [PASS-2] P0.1 §6.4 — `plan/phases/phase-00-foundation/P0.1-workspace-gate.md:70`. Независимый ревьюер cp1 повторяет §5 на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
+- [PASS-2] P0.2 §6.3 — `plan/phases/phase-00-foundation/P0.2-money-time.md:68`. Исполнитель сверяет полную матрицу MIN/MAX i64, произведений i128, переполнения, нулевого знаменателя, масштабов валют, частичного minor, UTC Z/offset и равных остатков с закреплёнными векторами. Для закрытия приложить результаты по векторам, включая проверку MoneyWire через codec P0.3.
+- [PASS-2] P0.2 §6.4 — `plan/phases/phase-00-foundation/P0.2-money-time.md:69`. Независимый ревьюер cp1 повторяет §5 на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
+- [PASS-2] P0.3a §6a.3 — `plan/phases/phase-00-foundation/P0.3-wire-codec.md:80`. Исполнитель сверяет 440 JCS и seam-векторы, включая разные профили MoneyWire для FinBridge 009, дубликаты ключей, surrogate, небезопасные числа, отрицательный ноль и различие {} и []. Для закрытия приложить результаты по векторам.
+- [PASS-2] P0.3a §6a.4 — `plan/phases/phase-00-foundation/P0.3-wire-codec.md:81`. Независимый ревьюер cp1 повторяет §5a на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
+- [PASS-2] P0.3b §6b.3 — `plan/phases/phase-00-foundation/P0.3-wire-codec.md:90`. Исполнитель проверяет перекрытие при ротации, неизвестный kid, привязку ключа к области и повтор исходного подписанного сообщения. Для закрытия приложить результаты каждого сценария.
+- [PASS-2] P0.3b §6b.4 — `plan/phases/phase-00-foundation/P0.3-wire-codec.md:91`. Независимый ревьюер cp1 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
+- [PASS-2] P0.4a §6a.3 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:80`. Исполнитель меняет индексируемый исходник во временном workspace и фиксирует ненулевой выход `billium-ctx verify-freshness`, затем пересобирает индекс и проверяет восстановление.
+- [PASS-2] P0.4a §6a.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:81`. Независимый ревьюер cp1 повторяет §5a на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
+- [PASS-2] P0.4b §6b.3 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:90`. Проверить отказ по pin после удаления публичного символа и смены specHash, воспроизвести архивный fixture с исходным expected.
+- [PASS-2] P0.4b §6b.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:91`. Независимый ревьюер cp1 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+- [PASS-2] P0.4b PG19 — `crates/billium-testkit/src/adapters/pg19.rs:39`. На Docker-хосте проверить общий экземпляр при параллельном старте, завершение процесса-владельца и запуск новой установки. Базовая проверка подключения — `cargo test -p billium-testkit --test postgres_fixture -- --ignored`.
 
 - [PASS-2] P2.1a §6a.3 — `plan/phases/phase-02-ledger/P2.1-receivables.md:80`. На PG 19 сверить с PHP результаты конкурентного выпуска на пересекающихся строках, смешения валют и stale revision, изоляцию под FORCE RLS и восстановление до/после commit. Проверить отсутствие частичного долга, повторной публикации и потери исходной квитанции.
 - [PASS-2] P2.1a §6a.4 — `plan/phases/phase-02-ledger/P2.1-receivables.md:81`. Независимый ревьюер cp2 повторяет §5a с базой `e8c8da1` на том же SHA и прикладывает SHA, команду и результат к карточке.

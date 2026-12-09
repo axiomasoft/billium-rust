@@ -6,5 +6,5 @@ mod pg19;
 #[path = "domain/scenario.rs"]
 mod scenario;
 
-pub use pg19::TestPg19;
+pub use pg19::{TestPg19, TestPostgres};
 pub use scenario::Scenario;
