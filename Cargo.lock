@@ -61,6 +61,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-testkit"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "serde",
+ "serde_json",
+ "serde_json_canonicalizer",
+]
+
+[[package]]
 name = "billium-wire"
 version = "0.1.0"
 dependencies = [

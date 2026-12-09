@@ -19,6 +19,10 @@
 - [PASS-2] P0.4a §6a.3 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:80`. Исполнитель меняет индексируемый исходник во временном workspace и фиксирует ненулевой выход `billium-ctx verify-freshness`, затем пересобирает индекс и проверяет восстановление.
 - [PASS-2] P0.4a §6a.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:81`. Независимый ревьюер cp1 повторяет §5a на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 
+- [PASS-2] P0.4b §6b.3 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:90`. Проверить отказ по pin после удаления публичного символа и смены specHash, воспроизвести архивный fixture с исходным expected.
+- [PASS-2] P0.4b §6b.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:91`. Независимый ревьюер cp1 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+- [PASS-2] P0.4b PG19 — `crates/billium-testkit/src/adapters/pg19.rs:39`. На Docker-хосте проверить общий экземпляр при параллельном старте, завершение процесса-владельца и запуск новой установки. Базовая проверка подключения — `cargo test -p billium-testkit --test postgres_fixture -- --ignored`.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.
