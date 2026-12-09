@@ -63,3 +63,6 @@ pub fn seal_archive(
         billium_wire::sign_json(signer, &bytes).map_err(|_| ProblemCode::AuthUnauthenticated)?;
     Ok(SignedArchive { bytes, signature })
 }
+
+mod cutover;
+pub use cutover::{VerifiedActivation, VerifiedCutover, verify_cutover};

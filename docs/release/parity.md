@@ -20,3 +20,7 @@ Use a prepared Billium checkout at `a3910f4407d253e0277cb75ee8fb3abe20a08654` wi
 | Archived PHP and Dart clients | The pinned upstream `conformance/compatibility/run.py --matrix conformance/compatibility/matrix.json` passed 89 transport steps, 40 P2 artifact steps, and 18 baseline `2026-10` steps. Run it in a disposable copy because it resolves Dart dependencies. |
 
 The report includes the pinned source readiness gate IDs still pending. Crash/replay, provider outage, parallel tenants, backup restore, performance, E2E-21/F14 and independent review remain tracked in `TECH_DEBT.md`.
+
+| Cutover evidence | Source and entry point |
+|---|---|
+| Scoped writer rehearsal | Billium `a3910f4407d253e0277cb75ee8fb3abe20a08654` `MGATE-01` and `MGATE-05` supply the old-writer exclusion, next-key admission and historical replay expectations. AiFina's runtime authority guard at `48da2875ddf95eddf95b6393ce84de5f7b757d0d` supplies the exact epoch and attachment checks. Run `cargo test --locked -p billium-server --test authority_cutover` for the local writer and receipt rehearsal. [Evidence and packaging](authority-cutover.md). |

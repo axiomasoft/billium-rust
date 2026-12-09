@@ -1,0 +1,5 @@
+ARG RUNTIME_BASE
+FROM ${RUNTIME_BASE}
+COPY --chmod=0555 billium-server /usr/local/bin/billium-server
+USER 65532:65532
+ENTRYPOINT ["/usr/local/bin/billium-server"]

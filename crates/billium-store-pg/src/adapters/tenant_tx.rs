@@ -42,6 +42,12 @@ impl PgStore {
         self.begin_observation(scope, "", true).await
     }
 
+    /// Starts a financial-session control transaction on the dedicated billium_cutover pool.
+    pub async fn begin_cutover(&self, scope: &TenantScope) -> Result<TenantTx, StoreError> {
+        self.begin_scoped(scope, "", "", true, "billium_cutover")
+            .await
+    }
+
     pub(super) async fn begin_feed_snapshot(
         &self,
         scope: &TenantScope,
@@ -50,7 +56,7 @@ impl PgStore {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
-        self.bind_scope(tx, scope, "", "").await
+        self.bind_scope(tx, scope, "", "", "billium_app").await
     }
 
     pub(super) async fn begin_observation(
@@ -59,7 +65,8 @@ impl PgStore {
         observation: &str,
         write: bool,
     ) -> Result<TenantTx, StoreError> {
-        self.begin_scoped(scope, observation, "", write).await
+        self.begin_scoped(scope, observation, "", write, "billium_app")
+            .await
     }
 
     pub(super) async fn begin_routing(
@@ -68,7 +75,8 @@ impl PgStore {
         namespace: &str,
         write: bool,
     ) -> Result<TenantTx, StoreError> {
-        self.begin_scoped(scope, "", namespace, write).await
+        self.begin_scoped(scope, "", namespace, write, "billium_app")
+            .await
     }
 
     async fn begin_scoped(
@@ -77,6 +85,7 @@ impl PgStore {
         observation: &str,
         namespace: &str,
         write: bool,
+        role: &str,
     ) -> Result<TenantTx, StoreError> {
         let tx = if write {
             self.pool
@@ -87,7 +96,8 @@ impl PgStore {
                 .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 .await?
         };
-        self.bind_scope(tx, scope, observation, namespace).await
+        self.bind_scope(tx, scope, observation, namespace, role)
+            .await
     }
 
     async fn bind_scope(
@@ -96,12 +106,13 @@ impl PgStore {
         scope: &TenantScope,
         observation: &str,
         namespace: &str,
+        role: &str,
     ) -> Result<TenantTx, StoreError> {
         // First statement after BEGIN. Every setting is transaction-local, including
         // the search path. Put pg_temp last so temp relations cannot shadow our schema.
         let settings = sqlx::query(
             "SELECT pg_catalog.current_setting('server_version_num')::integer / 10000,
-                    rolname = 'billium_app' AND NOT rolsuper AND NOT rolbypassrls,
+                    rolname::text = $8 AND NOT rolsuper AND NOT rolbypassrls,
                     EXISTS (SELECT FROM pg_catalog.pg_namespace
                              WHERE nspname::text = $5 AND pg_catalog.has_schema_privilege(oid, 'USAGE')
                                AND NOT pg_catalog.has_schema_privilege(oid, 'CREATE')),
@@ -121,6 +132,7 @@ impl PgStore {
         .bind(&self.schema.0)
         .bind(observation)
         .bind(namespace)
+        .bind(role)
         .fetch_one(&mut *tx)
         .await?;
         if settings.try_get::<i32, _>(0)? != 19 {

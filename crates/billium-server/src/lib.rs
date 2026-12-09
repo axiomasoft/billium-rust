@@ -7,6 +7,8 @@
 mod accounting;
 mod adapters;
 mod application;
+#[path = "adapters/cutover_cli.rs"]
+mod cutover_cli;
 mod history;
 use adapters::lifecycle::{self, Readiness};
 use application::Composition;
@@ -94,8 +96,16 @@ fn key(hex: &str) -> Result<[u8; 32], hex::FromHexError> {
 
 /// Run the production server or one of its configuration and contract commands.
 pub async fn run() -> Result<(), Box<dyn Error>> {
-    let argument = env::args_os().nth(1);
+    let mut args = env::args_os().skip(1);
+    let argument = args.next();
     match argument.as_deref().and_then(std::ffi::OsStr::to_str) {
+        Some("--authority-cutover") => {
+            let packet = args.next().ok_or("expected an authority packet path")?;
+            if args.next().is_some() {
+                return Err("expected exactly one authority packet path".into());
+            }
+            return cutover_cli::run(packet.as_ref()).await;
+        }
         Some("--openapi") => {
             print!("{LEGACY_OPENAPI}");
             return Ok(());

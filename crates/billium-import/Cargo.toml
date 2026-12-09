@@ -14,5 +14,5 @@ billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
 billium-wire = { path = "../billium-wire" }
 serde.workspace = true
-serde_json.workspace = true
+serde_json = { workspace = true, features = ["raw_value"] }
 sha2.workspace = true

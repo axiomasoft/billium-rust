@@ -322,6 +322,7 @@ dependencies = [
  "billium-core",
  "billium-documents",
  "billium-execution",
+ "billium-import",
  "billium-platform",
  "billium-ports",
  "billium-store-pg",

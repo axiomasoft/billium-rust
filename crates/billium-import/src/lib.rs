@@ -13,3 +13,6 @@ pub use domain::{
 pub use ports::{
     ApplyHistory, ArchivedRow, PreviewHistory, ReconcileHistory, ResumeHistory, SignedArchive,
 };
+
+pub use adapters::{VerifiedActivation, VerifiedCutover, verify_cutover};
+pub use domain::cutover::{CutoverScope, WriterSession};

@@ -173,6 +173,11 @@ pub async fn migrate_platform(
             "recovery tail completion receipts",
             include_str!("../../../../migrations/platform/0031_history_resume.sql"),
         ),
+        (
+            32,
+            "financial authority cutover evidence",
+            include_str!("../../../../migrations/platform/0032_authority_cutover.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

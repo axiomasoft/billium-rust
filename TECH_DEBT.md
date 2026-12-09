@@ -153,3 +153,9 @@
 - [PASS-2] P8.2 · crates/billium-server/tests/history_recovery.rs:20 · §6.3. Run parallel tenants under PG 19 FORCE RLS, backup/restore and throughput comparisons at equal load against the pinned source.
 - [PASS-2] P8.2 · conformance/import/parity.md:1 · §6.3. Close E2E-21/F14 with both sides' criteria. Compare the historical migration and N / N−1 client corpora through both live servers beyond the fast codec, profile and ownership checks.
 - [PASS-2] P8.2 · plan/phases/phase-08-migration/P8.2-parity-gate.md:1 · §6.4. Independent reviewer reproduces §5 on the candidate SHA and records the result.
+
+## P8.3 authority cutover
+
+- [PASS-2] P8.3 · crates/billium-server/tests/authority_cutover.rs:1 · Run PG 19 restart, in-flight root drain and competing activation, expiry during lock wait, frozen evidence renewal and mismatched scope isolation matrices.
+- [PASS-2] P8.3 · docs/release/authority-cutover.md:1 · §6.3. Obtain two independent reviews on one candidate and signed evidence, run a live payment/refund cycle and daily reconciliation, and prove roll-forward or reverse handoff after a target write. Obtain external PHP adoption and provider-retirement evidence before promoting beyond the single-installation rehearsal.
+- [PASS-2] P8.3 · plan/phases/phase-08-migration/P8.3-authority-cutover.md:1 · §6.4. Independent reviewer reproduces §5 on the candidate SHA and records the result.
