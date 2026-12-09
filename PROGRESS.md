@@ -41,7 +41,7 @@
 | P6.1b | [P6.1 Десять фактов и три дайджеста](plan/phases/phase-06-finbridge/P6.1-accounting-facts.md) | GA | [DONE] | [PASS-1: CORE] | `1aa9afdebe60` |
 | P6.2 | [P6.2 Pull, ack, wakeup и автономный обмен](plan/phases/phase-06-finbridge/P6.2-cursor-export.md) | GA | [DONE] | [PASS-1: CORE] | `ddb578a7f406` |
 | P6.3 | [P6.3 Исторический баланс и договор с потребителем](plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md) | GA | [DONE] | [PASS-1: CORE] | `d2b9441abb5b` |
-| P7.1a | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [PENDING] | — | — |
+| P7.1a | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [DONE] | [PASS-1: CORE] | `6abd948eeea3` |
 | P7.1b | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [PENDING] | — | — |
 | P7.2a | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
 | P7.2b | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
