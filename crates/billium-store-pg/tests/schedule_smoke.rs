@@ -1,8 +1,12 @@
 //! PHP a3910f4 annual booking and explicitly approved zero charge through PG 19.
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/isolation.rs"]
+mod isolation;
 #[path = "support/receivables.rs"]
 mod ledger_fixture;
+#[path = "support/publication.rs"]
+mod publication;
 #[expect(
     dead_code,
     reason = "The schedule smoke uses shared price and tax fixtures"
@@ -64,6 +68,9 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
     let pricing = PgPricing::new(store.clone());
     let schedule =
         PgSchedule::new(store.clone()).with_event_destinations(vec!["billing".into()])?;
+    let (_, other_store) = fixture.connect().await?;
+    let peer = PgSchedule::new(other_store).with_event_destinations(vec!["billing".into()])?;
+    let mut downtime = Duration::ZERO;
     for (n, component, amount, gross, approval) in [
         (10, "component-a", "120.00", 14_400, None),
         (
@@ -158,19 +165,26 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
             due_policy: None,
             no_charge: approval,
         };
-        let first = schedule
-            .dispatch(&ctx, component, command(n + 2, input.clone())?)
-            .await
-            .map_err(|p| p.title)?;
-        let replay = schedule
-            .dispatch(&ctx, component, command(n + 3, input.clone())?)
-            .await
-            .map_err(|p| p.title)?;
-        assert!(replay.replayed);
-        assert_eq!(
-            (first.id.clone(), &first.result),
-            (replay.id, &replay.result)
+        if n == 10 {
+            downtime += publication::interrupt(
+                pg,
+                schedule.dispatch(&ctx, component, command(n + 2, input.clone())?),
+            )
+            .await?;
+        }
+        let (a, b) = tokio::join!(
+            schedule.dispatch(&ctx, component, command(n + 2, input.clone())?),
+            peer.dispatch(&ctx, component, command(n + 3, input.clone())?)
         );
+        let (a, b) = (a.map_err(|p| p.title)?, b.map_err(|p| p.title)?);
+        assert_ne!(a.replayed, b.replayed);
+        assert_eq!((&a.id, &a.result), (&b.id, &b.result));
+        let first = a;
+        if n == 10 {
+            let at = Instant::now();
+            pg.restart()?;
+            downtime += at.elapsed();
+        }
         let original: Ensured = accepted(&first)?.decode()?;
         assert!(original.created);
         assert_eq!(
@@ -206,27 +220,33 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
             )
             .await
             .map_err(|p| p.title)?;
-        let applied = schedule
-            .dispatch(
-                &ctx,
-                &format!("{component}-revision"),
-                command(
-                    n + 4,
-                    ApplyScheduleRevision {
-                        schedule_ref,
-                        expected_revision: Some(input.schedule_revision),
-                        terms,
-                        quote_ordinal: 0,
-                        quote_digest: confirmed.digest,
-                    },
-                )?,
-            )
-            .await
-            .map_err(|p| p.title)?;
-        accepted(&applied)?;
+        let revision = || ApplyScheduleRevision {
+            schedule_ref: schedule_ref.clone(),
+            expected_revision: Some(input.schedule_revision),
+            terms: terms.clone(),
+            quote_ordinal: 0,
+            quote_digest: confirmed.digest.clone(),
+        };
+        let revision_key = format!("{component}-revision");
+        let competing_key = format!("{component}-competing");
+        let (a, b) = tokio::join!(
+            schedule.dispatch(&ctx, &revision_key, command(n + 4, revision())?),
+            peer.dispatch(&ctx, &competing_key, command(n + 40, revision())?)
+        );
+        match (a, b) {
+            (Ok(r), Err(p)) | (Err(p), Ok(r)) => {
+                accepted(&r)?;
+                assert_eq!(p.code(), billium_core::ProblemCode::IdempotencyConflict);
+            }
+            _ => return Err("expected one successful revision CAS".into()),
+        }
         input.schedule_revision = DecimalId::new(2)?;
         let duplicate = schedule
-            .dispatch(&ctx, &format!("{component}-second"), command(n + 5, input)?)
+            .dispatch(
+                &ctx,
+                &format!("{component}-second"),
+                command(n + 5, input.clone())?,
+            )
             .await
             .map_err(|p| p.title)?;
         let duplicate: Ensured = accepted(&duplicate)?.decode()?;
@@ -250,6 +270,37 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
                 .map_err(|p| p.title)?
                 .is_none()
         );
+        let mut shifted = terms;
+        shifted.calendar.anchor_local = "2024-01-02T00:00:00".parse()?;
+        let quote = billium_schedule::quote(&shifted, 0)?;
+        let key = format!("{component}-shift");
+        let shifted = schedule
+            .dispatch(
+                &ctx,
+                &key,
+                command(
+                    n + 6,
+                    ApplyScheduleRevision {
+                        schedule_ref,
+                        expected_revision: Some(input.schedule_revision),
+                        terms: shifted,
+                        quote_ordinal: 0,
+                        quote_digest: quote.digest,
+                    },
+                )?,
+            )
+            .await
+            .map_err(|p| p.title)?;
+        accepted(&shifted)?;
+        input.schedule_revision = DecimalId::new(3)?;
+        let conflict = schedule
+            .dispatch(&ctx, &key, command(n + 7, input)?)
+            .await
+            .expect_err("overlapping service period");
+        assert_eq!(
+            conflict.code(),
+            billium_core::ProblemCode::IdempotencyConflict
+        );
     }
 
     let mut read = store.begin_read(&scope).await?;
@@ -261,18 +312,11 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
                 (SELECT count(*) FROM billium_obligation)",
     ).fetch_one(read.conn()).await?;
     assert_eq!(counts, (2, 2, 4, 2, 1));
-    let obligation: (i64, String, String) =
-        sqlx::query_as("SELECT amount_due_minor,currency,basis_ref FROM billium_obligation")
+    let obligation: (i64, String, bool) =
+        sqlx::query_as("SELECT o.amount_due_minor,o.currency,o.basis_ref='rating:'||r.id FROM billium_obligation o JOIN billium_rating_run r ON o.basis_ref='rating:'||r.id")
             .fetch_one(read.conn())
             .await?;
-    assert_eq!(
-        obligation,
-        (
-            14_400,
-            "USD".into(),
-            format!("rating:{}", PrefixedUlid::from_parts("rat", 0, 0, 12)?)
-        )
-    );
+    assert_eq!(obligation, (14_400, "USD".into(), true));
     let (receipt, published): (String, String) = sqlx::query_as(
         "SELECT o.no_charge_receipt,e.payload FROM billium_schedule_occurrence o
          JOIN billium_outbox_event e USING (receipt_id)
@@ -288,8 +332,18 @@ async fn recurring_period_books_once_and_approved_zero_keeps_its_receipt()
     assert_eq!(value["reason"], "approved_zero_price");
     assert_eq!(value["result"], "no_charge");
     read.commit().await?;
+    isolation::assert_isolated(
+        &store,
+        &scope,
+        isolation::tables![
+            "billium_schedule_occurrence",
+            "billium_schedule_revision",
+            "billium_rating_run",
+        ],
+    )
+    .await?;
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() - downtime < Duration::from_secs(5),
         "schedule smoke took {:?}",
         started.elapsed()
     );

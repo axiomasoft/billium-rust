@@ -2,13 +2,27 @@
 #[path = "support/active_session.rs"]
 mod active_session;
 #[path = "support/receivables.rs"]
-mod ledger;
+mod ledger_fixture;
+use ledger_fixture as ledger;
+#[path = "support/ledger.rs"]
+mod financial;
+#[path = "support/issued_usage.rs"]
+mod issued_usage;
+#[path = "support/publication.rs"]
+mod publication;
 #[expect(dead_code, reason = "The smoke uses the common price and tax fixtures")]
 #[path = "support/rating.rs"]
 mod rating;
+#[path = "support/slot_entries.rs"]
+mod slot_entries;
 #[path = "support/sponsored_usage.rs"]
 mod sponsored_usage;
+use slot_entries::assert_booking_entries;
+#[path = "support/isolation.rs"]
+mod isolation;
 mod support;
+#[path = "support/usage_host.rs"]
+mod usage_host;
 
 use std::{
     error::Error,
@@ -65,7 +79,7 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
     ).execute(setup.conn()).await?;
     setup.commit().await?;
 
-    let pin = sponsored_usage::freeze_overage(store.clone(), &scope).await?;
+    let pin = sponsored_usage::freeze_overage(store.clone(), &scope, "0", None).await?;
     let pricing = PgPricing::new(store.clone());
     let schedule =
         PgSchedule::new(store.clone()).with_event_destinations(vec!["billing".into()])?;
@@ -74,6 +88,7 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
     tax.rate = "0".parse()?;
     tax.no_tax_reason = Some("test-exempt".into());
 
+    let mut overage_terms = None;
     let mut legs = Vec::new();
     for (n, component, customer, account, purpose, usage, terms) in [
         (
@@ -93,9 +108,20 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
             "original-customer",
             "original-account",
             Purpose::UsageSettlement,
-            Some(pin),
+            Some(pin.clone()),
             PriceTerms::PerUnit {
                 unit_price: "2.00".parse()?,
+            },
+        ),
+        (
+            32,
+            "zero-base",
+            "partner",
+            "partner-account",
+            Purpose::RecurringCharge,
+            None,
+            PriceTerms::Fixed {
+                amount: "0".parse()?,
             },
         ),
     ] {
@@ -140,6 +166,9 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
                 cutoff_seconds: 0,
             },
         };
+        if usage.is_some() {
+            overage_terms = Some(terms.clone());
+        }
         let quote = schedule
             .execute(
                 &scope,
@@ -182,16 +211,40 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
         });
     }
 
-    let book = |revision| -> Result<_, Box<dyn Error>> {
+    let book = |revision,
+                base: &EnsureOccurrence,
+                overage: &EnsureOccurrence|
+     -> Result<_, Box<dyn Error>> {
         Ok(BookSponsoredSlot {
             assignment_ref: "app:accounting:customer-1".into(),
             assignment_revision: DecimalId::new(revision)?,
             commercial_basis_ref: BASIS.into(),
             normalization_ref: NORMALIZATION.into(),
-            base: legs[0].clone(),
-            overage: legs[1].clone(),
+            base: base.clone(),
+            overage: overage.clone(),
         })
     };
+    let refused = schedule
+        .dispatch(
+            &ctx,
+            "zero-overage",
+            command(35, book(1, &legs[0], &legs[1])?)?,
+        )
+        .await
+        .expect_err("zero overage");
+    assert_eq!(refused.code(), ProblemCode::ValidationInvalid);
+    let charged = sponsored_usage::freeze_overage(store.clone(), &scope, "300", Some(&pin)).await?;
+    legs[1].usage = Some(charged.clone());
+    let refused = schedule
+        .dispatch(
+            &ctx,
+            "zero-base",
+            command(36, book(1, &legs[2], &legs[1])?)?,
+        )
+        .await
+        .expect_err("zero sponsor base");
+    assert_eq!(refused.code(), ProblemCode::ValidationInvalid);
+    let book = |revision| book(revision, &legs[0], &legs[1]);
     let mut invalid = book(1)?;
     invalid.overage.tax.rate = "0.2".parse()?;
     let refusal = schedule
@@ -200,22 +253,55 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
         .expect_err("invalid tax in the second leg must roll back the sponsor charge");
     assert_eq!(refusal.code(), ProblemCode::ValidationInvalid);
 
-    let receipt = schedule
-        .dispatch(&ctx, "sponsored", command(24, book(1)?)?)
-        .await
-        .map_err(problem)?;
+    let (_, second) = fixture.connect().await?;
+    let peer = PgSchedule::new(second).with_event_destinations(vec!["billing".into()])?;
+    let before = publication::interrupt(
+        pg,
+        schedule.dispatch(&ctx, "sponsored", command(24, book(1)?)?),
+    )
+    .await?;
+    let (a, b) = tokio::join!(
+        schedule.dispatch(&ctx, "sponsored", command(24, book(1)?)?),
+        peer.dispatch(&ctx, "transport-retry", command(26, book(1)?)?)
+    );
+    let (a, b) = (a.map_err(problem)?, b.map_err(problem)?);
+    let mut tx = store.begin_read(&scope).await?;
+    let owner: String = sqlx::query_scalar("SELECT receipt_id FROM billium_sponsored_slot")
+        .fetch_one(tx.conn())
+        .await?;
+    tx.commit().await?;
+    let (receipt, duplicate) = if owner == a.id.as_str() {
+        (a, b)
+    } else {
+        (b, a)
+    };
+    assert_eq!(receipt.id.as_str(), owner);
+    assert_eq!(receipt.result, duplicate.result);
+    let downtime = Instant::now();
+    pg.restart()?;
+    let downtime = downtime.elapsed();
     let replay = schedule
-        .dispatch(&ctx, "sponsored", command(25, book(1)?)?)
+        .dispatch(
+            &ctx,
+            if receipt.id == ledger::id(24)? {
+                "sponsored"
+            } else {
+                "transport-retry"
+            },
+            command(25, book(1)?)?,
+        )
         .await
         .map_err(problem)?;
     assert!(replay.replayed);
-    assert_eq!(receipt.result, replay.result);
-    let duplicate = schedule
-        .dispatch(&ctx, "transport-retry", command(26, book(1)?)?)
-        .await
-        .map_err(problem)?;
-    assert_eq!(receipt.result, duplicate.result);
-
+    assert_eq!((&replay.id, &replay.result), (&receipt.id, &receipt.result));
+    assert_eq!(
+        schedule
+            .dispatch(&ctx, "reassigned", command(28, book(2)?)?)
+            .await
+            .expect_err("changed assignment")
+            .code(),
+        ProblemCode::IdempotencyConflict
+    );
     let booking: SponsoredSlotBooking = ledger::accepted(&receipt)?.decode()?;
     let read = schedule
         .execute(&scope, ReadSponsoredSlot(booking.id.clone()))
@@ -252,66 +338,104 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
             .is_none()
     );
 
-    let mut tx = store.begin_read(&scope).await?;
-    let obligations: Vec<(String, String, String, i64, String, String)> = sqlx::query_as(
-        "SELECT billing_account_ref,customer_ref,currency,amount_due_minor,basis_ref,obligation_ref
-         FROM billium_obligation ORDER BY amount_due_minor DESC",
-    )
-    .fetch_all(tx.conn())
-    .await?;
-    assert_eq!(obligations.len(), 2);
-    for (
-        ((account, customer, currency, amount, basis, reference), occurrence),
-        (expected_account, expected_customer, expected_amount),
-    ) in obligations
-        .into_iter()
-        .zip([&read.base, &read.overage])
-        .zip([
-            ("partner-account", "partner", 12_000),
-            ("original-account", "original-customer", 60),
-        ])
-    {
-        assert_eq!(
-            (
-                account.as_str(),
-                customer.as_str(),
-                currency.as_str(),
-                amount
-            ),
-            (expected_account, expected_customer, "RUB", expected_amount)
-        );
-        assert_eq!(basis, format!("rating:{}", occurrence.rated_basis_ref));
-        let OccurrenceOutcome::Obligated { obligation_ref } = &occurrence.outcome else {
-            return Err("missing obligation link".into());
-        };
-        assert_eq!(reference, obligation_ref.as_str());
-    }
-    let events: Vec<String> = sqlx::query_scalar(
-        "SELECT type FROM billium_outbox_event WHERE receipt_id=$1 ORDER BY type",
-    )
-    .bind(receipt.id.as_str())
-    .fetch_all(tx.conn())
-    .await?;
-    assert_eq!(
-        events,
-        [
-            "obligation.created.v1",
-            "obligation.created.v1",
-            "rating.basis.frozen.v1",
-            "rating.basis.frozen.v1",
-            "schedule.occurrence.ensured.v1",
-            "schedule.occurrence.ensured.v1",
-            "schedule.sponsored_slot.booked.v1",
-        ]
+    assert_booking_entries(&store, &scope, &read, &receipt.id, &duplicate.id).await?;
+    let mut next = overage_terms.ok_or("missing metered terms")?;
+    let mut new_price = rating::version(PriceTerms::PerUnit {
+        unit_price: "100".parse()?,
+    })?;
+    new_price.key = next.component.price.clone();
+    new_price.key.version = DecimalId::new(2)?;
+    new_price.currency = "RUB".parse()?;
+    new_price.unit = "token".into();
+    new_price.strategy_version = 2;
+    next.component.price = new_price.key.clone();
+    next.component.billing_account_ref = "later-account".into();
+    next.component.customer_ref = "later-customer".into();
+    pricing
+        .dispatch(
+            &scope,
+            "later-price",
+            PublishPrice {
+                id: ledger::id(37)?,
+                received_at: NOW.parse()?,
+                price: new_price,
+            },
+        )
+        .await
+        .map_err(problem)?;
+    let quote = billium_schedule::quote(&next, 0)?;
+    let revised = schedule
+        .dispatch(
+            &ctx,
+            "later-payer",
+            command(
+                38,
+                ApplyScheduleRevision {
+                    schedule_ref: legs[1].schedule_ref.clone(),
+                    expected_revision: Some(DecimalId::new(1)?),
+                    terms: next,
+                    quote_ordinal: 0,
+                    quote_digest: quote.digest,
+                },
+            )?,
+        )
+        .await
+        .map_err(problem)?;
+    ledger::accepted(&revised)?;
+    let finance = financial::Ledger {
+        store: store.clone(),
+        ctx: ctx.clone(),
+        at: NOW.parse()?,
+    };
+    let OccurrenceOutcome::Obligated { obligation_ref } = &read.overage.outcome else {
+        return Err("missing original overage".into());
+    };
+    let account = "original-account";
+    let invoice = "overage-october";
+    issued_usage::issue(&finance, 39, invoice, obligation_ref).await?;
+    let corrected =
+        sponsored_usage::freeze_overage(store.clone(), &scope, "250", Some(&charged)).await?;
+    let correction = billium_schedule::CorrectOccurrenceUsage {
+        occurrence_ref: read.overage.occurrence_ref.clone(),
+        expected_basis_ref: read.overage.rated_basis_ref.clone(),
+        usage: corrected,
+        credit_mode: Some(billium_ledger::CreditNoteMode::OpenOnly),
+    };
+    let (a, b) = tokio::join!(
+        schedule.dispatch(&ctx, "refund-tokens", command(41, correction.clone())?),
+        peer.dispatch(&ctx, "retry-tokens", command(42, correction)?)
     );
-    let duplicate_events: i64 =
-        sqlx::query_scalar("SELECT count(*) FROM billium_outbox_event WHERE receipt_id=$1")
-            .bind(duplicate.id.as_str())
-            .fetch_one(tx.conn())
-            .await?;
-    assert_eq!(duplicate_events, 0);
-    tx.commit().await?;
-
+    let (a, b) = (a.map_err(problem)?, b.map_err(problem)?);
+    assert_eq!(a.result, b.result);
+    let history = schedule
+        .execute(
+            &scope,
+            billium_schedule::ReadOccurrenceCorrections(read.overage.occurrence_ref.clone()),
+        )
+        .await
+        .map_err(problem)?;
+    let [credit] = history.as_slice() else {
+        return Err("expected exactly one correction".into());
+    };
+    assert_eq!(credit.delta.gross.minor, -10);
+    assert_eq!(credit.service_period, read.overage.period.service_period);
+    assert!(matches!(
+        credit.outcome,
+        billium_schedule::CorrectionOutcome::CreditNote { .. }
+    ));
+    let credited = store
+        .execute(
+            &scope,
+            billium_ledger::ReadInvoice {
+                account: account.into(),
+                reference: invoice.into(),
+            },
+        )
+        .await
+        .map_err(problem)?;
+    assert_eq!((credited.total.minor, credited.open.minor), (60, 50));
+    isolation::assert_isolated(&store, &scope, isolation::tables!["billium_sponsored_slot"])
+        .await?;
     let capabilities = schedule
         .execute(&scope, ReadCommercialCapabilities)
         .await
@@ -324,7 +448,7 @@ async fn sponsor_pays_base_and_customer_pays_metered_overage() -> Result<(), Box
         started.elapsed()
     );
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() - before - downtime < Duration::from_secs(5),
         "smoke took {:?}",
         started.elapsed()
     );

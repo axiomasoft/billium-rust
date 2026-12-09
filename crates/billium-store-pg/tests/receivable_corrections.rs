@@ -123,7 +123,18 @@ async fn corrections_preserve_the_issued_bundle_and_its_source() -> Result<(), B
         reason: "first_partial_credit".into(),
         legal_document_ref: None,
     };
-    let result = ledger.dispatch(7, "cmd-cn-1", &note).await?;
+    let (_, other_store) = fixture.connect().await?;
+    let peer = Ledger {
+        store: other_store,
+        ctx: context(&scope)?,
+        at: ledger.at,
+    };
+    let (a, b) = tokio::join!(
+        ledger.dispatch(7, "cmd-cn-1", &note),
+        peer.dispatch(40, "alternate-note-key", &note)
+    );
+    let (result, alias) = (a?, b?);
+    assert_eq!(accepted(&result)?, accepted(&alias)?);
     let lines = json!([
         {"credit_note_ref":"cn-1#1","obligation_ref":"ob-b1","amount_minor":"600","released_minor":"0","released":[]},
         {"credit_note_ref":"cn-1#2","obligation_ref":"ob-b2","amount_minor":"179","released_minor":"0","released":[]}
@@ -135,6 +146,9 @@ async fn corrections_preserve_the_issued_bundle_and_its_source() -> Result<(), B
             "reason":"first_partial_credit","legal_document_ref":null,"currency":"EUR","lines":lines
         }))?
     );
+    let before = Instant::now();
+    pg.restart()?;
+    let downtime = before.elapsed();
     let replay = ledger.dispatch(8, "cmd-cn-1", &note).await?;
     assert!(replay.replayed);
     assert_eq!((result.id, result.result), (replay.id, replay.result));
@@ -279,7 +293,7 @@ async fn corrections_preserve_the_issued_bundle_and_its_source() -> Result<(), B
     );
     tx.commit().await?;
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() - downtime < Duration::from_secs(5),
         "correction smoke took {:?}",
         started.elapsed()
     );

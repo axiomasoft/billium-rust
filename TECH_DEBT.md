@@ -37,42 +37,15 @@
 - [PASS-2] P0.4b §6b.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:91`. Независимый ревьюер cp1 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 - [PASS-2] P0.4b PG19 — `crates/billium-testkit/src/adapters/pg19.rs:39`. На Docker-хосте проверить общий экземпляр при параллельном старте, завершение процесса-владельца и запуск новой установки. Базовая проверка подключения — `cargo test -p billium-testkit --test postgres_fixture -- --ignored`.
 
-- [PASS-2] P2.1a §6a.3 — `plan/phases/phase-02-ledger/P2.1-receivables.md:80`. На PG 19 сверить с PHP результаты конкурентного выпуска на пересекающихся строках, смешения валют и stale revision, изоляцию под FORCE RLS и восстановление до/после commit. Проверить отсутствие частичного долга, повторной публикации и потери исходной квитанции.
-- [PASS-2] P2.1a §6a.4 — `plan/phases/phase-02-ledger/P2.1-receivables.md:81`. Независимый ревьюер cp2 повторяет §5a с базой `e8c8da1` на том же SHA и прикладывает SHA, команду и результат к карточке.
-
-- [PASS-2] P2.1b §6b.3 — `plan/phases/phase-02-ledger/P2.1-receivables.md:90`. На PG 19 воспроизвести рестарт между командами и конкурирующие корректировки. Сверить остатки, историю, квитанции и исходные факты до minor с PHP a3910f4. После подключения аллокаций P2.3 проверить reverse_allocations с реальным LIFO-освобождением.
-- [PASS-2] P2.1b §6b.4 — `plan/phases/phase-02-ledger/P2.1-receivables.md:91`. Независимый ревьюер cp2 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
-
-- [PASS-2] P2.2 §6.3 — `plan/phases/phase-02-ledger/P2.2-observations.md:68`. На PG 19 воспроизвести рестарт и конкуренцию при custody/drain, replay с тем же и изменённым contentDigest, смену lineage, конфликт owner/proof и одинаковый operationRef у двух продавцов под FORCE RLS. Проверить квитанции, число публикаций, исходные байты, старые привязки и историю расхождений refund-basis/1 после смены базы сравнения.
-- [PASS-2] P2.2 §6.4 — `plan/phases/phase-02-ledger/P2.2-observations.md:69`. Независимый ревьюер cp2 повторяет §5 с базой `69157c2` на SHA кандидата и прикладывает результат к карточке.
-
-- [PASS-2] P3.1a §6a.3 — `crates/billium-usage/src/application/mod.rs:10`. Сверить позднюю поправку и BC-ENV-45 с политиками закреплённых ревизий: целое token с нулевой дробной частью, дробное token, максимальная разрядность и выход за неё.
-- [PASS-2] P3.1a PG19 — `crates/billium-store-pg/tests/usage_admission.rs:96`. Воспроизвести рестарт и конкуренцию ACC-CON-12, конфликт при смене тела и гонку ревизий или source evidence. Сверить исходные байты, квитанцию, точные количества, публикации и изоляцию tenant/seller под FORCE RLS.
-- [PASS-2] P3.1a §6a.4 — `plan/phases/phase-03-commercial/P3.1-usage.md:81`. Независимый ревьюер повторяет §5a с базой `457539b9` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
-- [PASS-2] P2.3 §6.3 — `crates/billium-store-pg/tests/settlements.rs:1`. Reproduce concurrent last-minor spending, refund/credit-note release races, crash/restart replay, retained over-capture, over-refund and discrepancy evidence versus confirmed cash, and FORCE RLS across tenant/seller/owner on PG 19.
-- [PASS-2] P2.3 §6.4 — `plan/phases/phase-02-ledger/P2.3-settlements.md:69`. Independent cp2 reviewer reruns §5 at the candidate SHA and records the result on the card.
-
-- [PASS-2] P3.1b §6b.3 — `crates/billium-usage/src/application/aggregation.rs:12`. Воспроизвести границу окна, неполный источник и замену ревизии по PHP-векторам. Зарегистрировать reducer v2 и проверить replay ранее сохранённого v1.
-- [PASS-2] P3.1b PG19 — `crates/billium-store-pg/src/adapters/usage/aggregate.rs:24`. Воспроизвести рестарт и гонки freeze/admission рядом с commit и обновлением evidence, stale head и межтенантную изоляцию под FORCE RLS.
-- [PASS-2] P3.1b §6b.4 — `plan/phases/phase-03-commercial/P3.1-usage.md:91`. Независимый ревьюер повторяет §5b с базой `52ff8899` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
-
-- [PASS-2] P3.2a §6a.3 — `crates/billium-rating/src/application/mod.rs:8`. Повторить расчёт по опубликованной v1 после публикации per_unit@2. Расширить векторы для валют, предельной точности и явных режимов округления.
-- [PASS-2] P3.2a PG19 — `crates/billium-store-pg/tests/pricing_smoke.rs:51`. Проверить восстановление после рестарта, гонки публикации одной редакции под тем же и разными ключами, откат публикации и квитанции, межтенантную изоляцию и ограничения FORCE RLS.
-- [PASS-2] P3.2a §6a.4 — `plan/phases/phase-03-commercial/P3.2-pricing.md:81`. Независимый ревьюер повторяет §5a с базой `2015143a` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 - [PASS-2] P2.4b §6b.3 — `bridges/billium-laravel/tests/smoke.php:18`. Из другого PHP-процесса повторить доставку исходных байтов после потери ответа и рестарта PG 19, проверить единственный эффект и исходную квитанцию при конкурентном повторе. Воспроизвести 202 и запустить PHPStan/PHPUnit в изолированном Composer-хосте.
 - [PASS-2] P2.4b §6b.4 — `plan/phases/phase-02-ledger/P2.4-ledger-pilot.md:92`. Независимый ревьюер cp2 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
-
-- [PASS-2] P3.2b §6b.3 — `crates/billium-rating/src/domain/proration.rs:65`. Сверить високосную дату, частичный период на переходе DST, отрицательную корректировку и неизменность замороженной цены в матрице исходных сценариев PHP.
-- [PASS-2] P3.2b PG19 — `crates/billium-store-pg/src/adapters/rating.rs:24`. Воспроизвести рестарт вокруг commit, гонки бронирования и замены ревизии источника, изоляцию tenant/seller и обе политики FORCE RLS под billium_app.
-- [PASS-2] P3.2b §6b.4 — `plan/phases/phase-03-commercial/P3.2-pricing.md:91`. Независимый ревьюер повторяет §5b с базой `85cfcd2` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
-
-- [PASS-2] P3.3 §6.3 — `crates/billium-store-pg/src/adapters/schedule/occurrence.rs:30`. Reproduce PG 19 restart on either side of publication, competing ensures and revision CAS, and changed-calendar overlap under FORCE RLS. Check one rated basis, one financial effect and the byte-identical original servicePeriod.
-- [PASS-2] P3.3 donor edges — `crates/billium-schedule/src/domain/calendar.rs:93`. Run the full calendar gap/fold matrix and characterize effective-date pause/resume, planned supersession, proration lineage, alternate no-charge policies and legacy ensure.v1/v2 transport pinning. This slice exposes the typed financial root.
-- [PASS-2] P3.3 §6.4 — `plan/phases/phase-03-commercial/P3.3-schedule.md:69`. Independent reviewer reruns §5 at the candidate SHA and records its result on the card.
 
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.
+
+- P3.4a product parity — PHP a3910f4 supports replacing the tax policy and crediting multiple invoices in one correction. Rust pins the original tax and issues a refusal when a single line cannot cover the full credit. The PG 19 matrix exercises both credit release modes and verifies the two invoice balances and correction history after refusal. See [commercial correction parity](conformance/commercial/corrections.md).
+
 
 - [PASS-2] P2.4a — crates/billium-server/tests/ledger_http.rs:1 — §6a.3 exercise HTTP 202, foreign credentials/sellers, RFC 9457 errors and lost-response replay across PG 19 restart and concurrent submissions.
 - [PASS-2] P2.4a — plan/phases/phase-02-ledger/P2.4-ledger-pilot.md:1 — §6a.4 independent reviewer reproduces the scoped gate on the candidate SHA at CP2.
@@ -81,9 +54,6 @@
 - [PASS-2] P4.1 PG19 and corrections — `crates/billium-store-pg/tests/document_numbering.rs:1`. Extend the two-issuer smoke to restart, cross-tenant RLS and contention matrices. Verify draft revision and tax-snapshot CAS, cumulative partial-credit tax allocation, positive correction, void/reissue, and linked act/UPD parity from the donor.
 - [PASS-2] P4.1 §6.4 — `plan/phases/phase-04-documents/P4.1-numbering.md:69`. Independent reviewer reruns §5 at the candidate SHA and records the result.
 
-- [PASS-2] P3.4a §6a.3 — `crates/billium-store-pg/src/adapters/schedule/correction.rs:23`. Сверить с PHP два повтора и возврат после смены цены, смену налоговой политики, распределение отрицательного delta по нескольким требованиям/счетам и release policies. PASS‑1 фиксирует исходный налог и проводит отрицательный delta по одной достаточной строке выпущенного счёта.
-- [PASS-2] P3.4a PG19 — `crates/billium-store-pg/tests/usage_correction_smoke.rs:98`. Воспроизвести рестарт вокруг commit, гонку разных ключей и замены head usage, устаревшие predecessor pins и изоляцию tenant/seller и владельца под FORCE RLS.
-- [PASS-2] P3.4a §6a.4 — `plan/phases/phase-03-commercial/P3.4-commercial-corrections.md:81`. Независимый ревьюер повторяет §5a на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 - [PASS-2] P4.2 §6.3 — `crates/billium-store-pg/src/adapters/documents/render_workflow.rs:1`. Reproduce timeout after upload and webhook replay with durable delivery transitions. Verify unchanged legal number and complete delivery history.
 - [PASS-2] P4.2 PG19 — `crates/billium-store-pg/tests/document_numbering/render.rs:1`. Add restart and contention matrices around request, upload, attachment and relay. Exercise the full paired FORCE RLS matrix and signed HTTP authorization.
 - [PASS-2] P4.2 donor edges — `crates/billium-store-pg/src/adapters/documents/render.rs:1`. Reproduce stale revision attachment, orphan retention/pin and cleanup races, asset allow-list and diagnostics redaction, and grant expiry from DocumentRenderTest.
@@ -91,9 +61,6 @@
 
 - [PASS-2] P5.1a §6a.3 — `crates/billium-store-pg/tests/execution_admission.rs:1`. Race the last minor and credential/route rotation against an active intent. Verify frozen account, route and lease, crash/restart replay and tenant/seller RLS on PG 19.
 - [PASS-2] P5.1a §6a.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
-- [PASS-2] P3.4b §6b.3 — `conformance/commercial/negotiate_token_overage.dart:5`. Add refusal vectors for mismatched revision/hash, unit, ingress, strategy and each missing module. Verify entitlement and quota adjustment at the owning control plane.
-- [PASS-2] P3.4b PG19 — `crates/billium-store-pg/tests/sponsored_slot_smoke.rs:45`. Reproduce restart at commit, concurrent assignment booking and late usage correction, and cross-tenant FORCE RLS. Cover zero overage, zero base and payer or price changes against the original period.
-- [PASS-2] P3.4b §6b.4 — `plan/phases/phase-03-commercial/P3.4-commercial-corrections.md:88`. Independent reviewer reruns §5b at the candidate SHA and records its result on the card.
 
 - [PASS-2] P5.1b §6b.3 — `crates/billium-store-pg/tests/execution_admission/provider.rs:1`. Reproduce restart after provider effect, competing workers, callback/lookup races, provider TTL expiry independent of worker lease and cross-scope FORCE RLS.
 - [PASS-2] P5.1b §6b.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.

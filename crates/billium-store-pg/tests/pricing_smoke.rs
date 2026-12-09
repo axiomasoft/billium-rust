@@ -1,4 +1,8 @@
 //! PHP pricing vectors through the production pricing command and semantic queries.
+#[path = "support/isolation.rs"]
+mod isolation;
+#[path = "support/publication.rs"]
+mod publication;
 #[path = "support/rating.rs"]
 mod rating;
 mod support;
@@ -61,18 +65,32 @@ async fn published_tiers_match_php_at_the_boundary() -> Result<(), Box<dyn Error
     })?;
     let mut volume = version(PriceTerms::TieredVolume { tiers })?;
     volume.key.version = DecimalId::new(2)?;
-    let first = pricing
-        .dispatch(&scope, "graduated", publish(1, &graduated)?)
-        .await
-        .map_err(|p| p.title)?;
-    assert!(!first.replayed);
-    let replay = pricing
-        .dispatch(&scope, "graduated", publish(2, &graduated)?)
-        .await
-        .map_err(|p| p.title)?;
-    assert!(replay.replayed);
-    assert_eq!(replay.id, first.id);
-    assert_eq!(replay.result, first.result);
+    let (_, other_store) = fixture.connect().await?;
+    let peer = PgPricing::new(other_store).with_event_destinations(vec!["billing".into()])?;
+    let downtime = publication::interrupt(
+        TestPg19::shared()?,
+        pricing.dispatch(&scope, "graduated", publish(1, &graduated)?),
+    )
+    .await?;
+    assert!(
+        pricing
+            .execute(
+                &scope,
+                ReadPrice {
+                    key: graduated.key.clone()
+                }
+            )
+            .await
+            .map_err(|p| p.title)?
+            .is_none()
+    );
+    let (a, b) = tokio::join!(
+        pricing.dispatch(&scope, "graduated", publish(1, &graduated)?),
+        peer.dispatch(&scope, "graduated", publish(2, &graduated)?)
+    );
+    let (a, b) = (a.map_err(|p| p.title)?, b.map_err(|p| p.title)?);
+    assert_ne!(a.replayed, b.replayed);
+    assert_eq!((a.id, a.result), (b.id, b.result));
     pricing
         .dispatch(&scope, "graduated-again", publish(3, &graduated)?)
         .await
@@ -141,8 +159,95 @@ async fn published_tiers_match_php_at_the_boundary() -> Result<(), Box<dyn Error
     .await?;
     read.commit().await?;
     assert_eq!(counts, (2, 3, 2, 2));
-    frozen_booking_smoke(&pricing, &store, &scope, &another_seller).await?;
-    assert!(start.elapsed() < Duration::from_secs(5));
+    isolation::assert_isolated(
+        &store,
+        &scope,
+        isolation::tables!["billium_rating_price_version"],
+    )
+    .await?;
+    frozen_booking_smoke(&pricing, &peer, &store, &scope, &another_seller).await?;
+    assert!(start.elapsed() - downtime < Duration::from_secs(5));
+    let mut unit = version(PriceTerms::PerUnit {
+        unit_price: "0.005".parse()?,
+    })?;
+    unit.key.price_ref = "token-rate".into();
+    unit.unit = "token".into();
+    pricing
+        .dispatch(&scope, "unit-one", publish(60, &unit)?)
+        .await
+        .map_err(|p| p.title)?;
+    let v1 = unit.key.clone();
+    unit.key.version = DecimalId::new(2)?;
+    unit.strategy_version = 2;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(1000)?;
+    let (a, b) = tokio::join!(
+        pricing.dispatch(&scope, "unit-two", publish(61, &unit)?),
+        peer.dispatch(&scope, "unit-alias", publish(62, &unit)?)
+    );
+    assert_eq!(
+        a.map_err(|p| p.title)?.result,
+        b.map_err(|p| p.title)?.result
+    );
+    TestPg19::shared()?.restart()?;
+    for (key, minor) in [(v1, 500), (unit.key.clone(), 1)] {
+        let quoted = pricing
+            .execute(
+                &scope,
+                QuotePrice {
+                    key,
+                    input: PricingInput {
+                        quantity: Some("1000".parse()?),
+                        commitment_basis: None,
+                    },
+                },
+            )
+            .await
+            .map_err(|p| p.title)?
+            .ok_or("missing price")?;
+        assert_eq!(quoted.subtotal.minor, minor);
+    }
+    unit.quantity_rules.scale = 12;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(1_000_000_000_000)?;
+    let single = PricingInput {
+        quantity: Some("1".parse()?),
+        commitment_basis: None,
+    };
+    assert_eq!(
+        StrategyRegistry::quote(&unit, &single)?
+            .billable_quantity
+            .to_string(),
+        "0.000000000001"
+    );
+    unit.quantity_rules.scale = 11;
+    assert_eq!(
+        StrategyRegistry::validate(&unit),
+        Err(ProblemCode::ValidationInvalid)
+    );
+    unit.quantity_rules.scale = 3;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(1000)?;
+    for (currency, exponent, price) in
+        [("JPY", 0, "2.5"), ("USD", 2, "0.025"), ("KWD", 3, "0.0025")]
+    {
+        unit.currency = currency.parse()?;
+        unit.currency_exponent = exponent;
+        unit.terms = PriceTerms::PerUnit {
+            unit_price: price.parse()?,
+        };
+        for (mode, minor) in [
+            (billium_core::RoundingMode::HalfUp, 3),
+            (billium_core::RoundingMode::HalfEven, 2),
+        ] {
+            unit.rounding_mode = mode;
+            let input = PricingInput {
+                quantity: Some("1000".parse()?),
+                commitment_basis: None,
+            };
+            assert_eq!(
+                StrategyRegistry::quote(&unit, &input)?.subtotal,
+                Money::new(minor, unit.currency)
+            );
+        }
+    }
     Ok(())
 }
 
@@ -220,6 +325,7 @@ fn fixed_per_unit_conversion_and_period_commitment_match_php() -> Result<(), Box
 
 async fn frozen_booking_smoke(
     pricing: &PgPricing,
+    peer: &PgPricing,
     store: &billium_store_pg::PgStore,
     scope: &TenantScope,
     another_seller: &TenantScope,
@@ -260,16 +366,13 @@ async fn frozen_booking_smoke(
             input,
         })
     };
-    let first = pricing
-        .dispatch(scope, "book", book(7, input.clone())?)
-        .await
-        .map_err(|p| p.title)?;
+    let (first, duplicate) = tokio::join!(
+        pricing.dispatch(scope, "book", book(7, input.clone())?),
+        peer.dispatch(scope, "another-key", book(9, input.clone())?)
+    );
+    let (first, duplicate) = (first.map_err(|p| p.title)?, duplicate.map_err(|p| p.title)?);
     let replay = pricing
         .dispatch(scope, "book", book(8, input.clone())?)
-        .await
-        .map_err(|p| p.title)?;
-    let duplicate = pricing
-        .dispatch(scope, "another-key", book(9, input.clone())?)
         .await
         .map_err(|p| p.title)?;
     assert!(!first.replayed && replay.replayed && !duplicate.replayed);

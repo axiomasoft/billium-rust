@@ -175,3 +175,52 @@ fn utc(timestamp: Timestamp) -> Result<UtcTimestamp, ProblemCode> {
 fn invalid(_: impl std::fmt::Display) -> ProblemCode {
     ProblemCode::ValidationInvalid
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn new_york_gap_and_fold_preserve_the_selected_boundary()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let mut calendar = Calendar {
+            anchor_local: "2024-02-10T02:30:00".parse()?,
+            timezone: "America/New_York".into(),
+            frequency: Frequency::Month,
+            interval_count: 1,
+            end_of_month: false,
+            dst_fold_policy: FoldPolicy::EarlierOffset,
+            dst_gap_policy: GapPolicy::Reject,
+            cutoff_seconds: 3600,
+        };
+        assert_eq!(calendar.resolve(0), Err(ProblemCode::ValidationInvalid));
+        calendar.dst_gap_policy = GapPolicy::ShiftForward;
+        let (_, _, gap, _) = calendar.resolve(0)?;
+        assert_eq!(gap, calendar.resolve(1)?.1);
+        assert_eq!(gap.disposition, BoundaryKind::ShiftForward);
+        assert_eq!(gap.resolved_local.to_string(), "2024-03-10T03:30:00");
+        assert_eq!(gap.utc.to_string(), "2024-03-10T07:30:00Z");
+        calendar.anchor_local = "2024-10-03T01:30:00".parse()?;
+        for (policy, disposition, expected, offset) in [
+            (
+                FoldPolicy::EarlierOffset,
+                BoundaryKind::EarlierOffset,
+                "2024-11-03T05:30:00Z",
+                -14400,
+            ),
+            (
+                FoldPolicy::LaterOffset,
+                BoundaryKind::LaterOffset,
+                "2024-11-03T06:30:00Z",
+                -18000,
+            ),
+        ] {
+            calendar.dst_fold_policy = policy;
+            let (_, _, end, _) = calendar.resolve(0)?;
+            assert_eq!(end, calendar.resolve(1)?.1);
+            assert_eq!((end.disposition, end.offset_seconds), (disposition, offset));
+            assert_eq!(end.utc.to_string(), expected);
+        }
+        Ok(())
+    }
+}

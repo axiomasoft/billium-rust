@@ -25,6 +25,8 @@ use serde_json::{Value, json};
 mod active_session;
 #[path = "support/receivables.rs"]
 mod ledger_fixture;
+#[path = "support/observation_history.rs"]
+mod observation_history;
 mod support;
 
 const GAP: &str = include_str!("fixtures/apply-gap-parked-then-drained.jsonl");
@@ -50,7 +52,7 @@ async fn receive(
             },
         )
         .await
-        .map_err(|problem| format!("payment observation ingress failed: {problem:?}"))?)
+        .map_err(|problem| format!("payment observation candidate {seed} failed: {problem:?}"))?)
 }
 
 fn parked(result: PaymentObservationResult, status: &str) -> Result<(), Box<dyn Error>> {
@@ -90,6 +92,13 @@ async fn ordered_custody_assigns_totals_once_and_releases_refunds() -> Result<()
             }),
         },
     };
+    let recovery_ctx = PaymentObservationContext {
+        stream: ObservationContext {
+            financial: ledger_fixture::context(&scope)?,
+            grant: stream.grant.clone(),
+        },
+        proof: None,
+    };
     let mut ctx = PaymentObservationContext {
         stream,
         proof: None,
@@ -109,9 +118,22 @@ async fn ordered_custody_assigns_totals_once_and_releases_refunds() -> Result<()
             .await?;
     tx.commit().await?;
     assert_eq!(before, [1000]);
-    let second = receive(&bus, &mut ctx, 2, gap[2]).await?;
+    let downtime = Instant::now();
+    pg.restart()?;
+    let downtime = downtime.elapsed();
+    let (_, second_store) = fixture.connect().await?;
+    let peer = PgPaymentObservations::new(second_store, at, vec!["feed".into()])?;
+    let (second, drain) = tokio::join!(
+        receive(&bus, &mut ctx, 2, gap[2]),
+        peer.dispatch(
+            &recovery_ctx,
+            "drain",
+            PaymentObservationCommand::DrainParked
+        )
+    );
+    drain.map_err(|p| p.title)?;
     assert!(
-        matches!(second,PaymentObservationResult::Applied(r) if r=="observation:embedded-commerz:op-1#2")
+        matches!(second?,PaymentObservationResult::Applied(r) if r=="observation:embedded-commerz:op-1#2")
     );
     let replay = receive(&bus, &mut ctx, 4, gap[1]).await?;
     assert!(
@@ -157,6 +179,8 @@ async fn ordered_custody_assigns_totals_once_and_releases_refunds() -> Result<()
         .map(|m| m.minor),
         [10000, 10000, 5000, 0]
     );
+
+    observation_history::retained_cash(&store, &bus, &mut ctx).await?;
 
     // Run the independent refund vector on a second authenticated source with the same operation refs.
     ctx.stream.grant.source = "remote-billium".into();
@@ -204,7 +228,7 @@ async fn ordered_custody_assigns_totals_once_and_releases_refunds() -> Result<()
         (&json!("3000"), &json!("3000"), &json!(false))
     );
     assert!(
-        start.elapsed() < Duration::from_secs(5),
+        start.elapsed() - downtime < Duration::from_secs(5),
         "PG-ready smoke took {:?}",
         start.elapsed()
     );
@@ -212,5 +236,6 @@ async fn ordered_custody_assigns_totals_once_and_releases_refunds() -> Result<()
         "PG-ready payment observation smoke took {:?}",
         start.elapsed()
     );
+    observation_history::refund_basis(&store, &bus, &mut ctx, at).await?;
     Ok(())
 }

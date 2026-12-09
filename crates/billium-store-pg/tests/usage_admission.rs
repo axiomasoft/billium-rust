@@ -1,7 +1,16 @@
 //! PG 19 smoke for the usage command and query entry points.
+#[path = "support/aggregate_replay.rs"]
+mod aggregate_replay;
+#[path = "support/isolation.rs"]
+mod isolation;
+#[path = "support/metered_booking.rs"]
+mod metered_booking;
 #[path = "support/rating.rs"]
 mod rating;
 mod support;
+use metered_booking::metered_rating_smoke;
+#[path = "support/publication.rs"]
+mod publication;
 
 use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
 use billium_platform::ReceiptResult;
@@ -112,24 +121,22 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
     setup.commit().await?;
 
     let start = Instant::now();
-    let evidence = HostEvidence {
+    let host = HostEvidence {
         lookups: AtomicUsize::new(0),
     };
-    let usage = PgUsage::new(store.clone(), &evidence);
+    let usage = PgUsage::new(store.clone(), &host);
     let ctx = UsageContext {
         scope: scope.clone(),
         sources: vec!["tariffler".into()],
     };
-    let first = usage
-        .dispatch(&ctx, "first", submission(1, ENRICHED)?)
-        .await
-        .map_err(|p| p.title)?;
-    let replay = usage
-        .dispatch(&ctx, "new-courier-key", submission(2, ENRICHED)?)
-        .await
-        .map_err(|p| p.title)?;
-    assert!(!first.replayed);
-    assert!(replay.replayed);
+    let (_, other_store) = fixture.connect().await?;
+    let peer = PgUsage::new(other_store, &host);
+    let (left, right) = tokio::join!(
+        usage.dispatch(&ctx, "first", submission(1, ENRICHED)?),
+        peer.dispatch(&ctx, "new-courier-key", submission(2, ENRICHED)?)
+    );
+    let (first, replay) = (left.map_err(|p| p.title)?, right.map_err(|p| p.title)?);
+    assert_ne!(first.replayed, replay.replayed);
     assert_eq!(first.body, replay.body);
 
     let mut changed: serde_json::Value = serde_json::from_slice(ENRICHED)?;
@@ -167,7 +174,7 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
         matches!(stored.normalized.value, UsageValue::Decimal { quantity } if quantity == "12.000000001")
     );
     assert_eq!(stored.snapshot.mapping_ref, "mapping-1");
-    assert_eq!(evidence.lookups.load(Ordering::Relaxed), 1);
+    assert_eq!(host.lookups.load(Ordering::Relaxed), 1);
 
     // A second environment keeps the legacy fixture's original identity and digest.
     let live = TenantScope::new(support::TENANT, "usage-installation", "seller-1", "live")?;
@@ -214,7 +221,7 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
     assert!(
         matches!(legacy_fact.normalized.value, UsageValue::Decimal { quantity } if quantity == "1200")
     );
-    assert_eq!(evidence.lookups.load(Ordering::Relaxed), 2);
+    assert_eq!(host.lookups.load(Ordering::Relaxed), 2);
 
     let window = Interval {
         start: "2026-10-17T10:00:00Z".parse::<UtcTimestamp>()?,
@@ -303,6 +310,11 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
             },
         })
     };
+    let before = publication::interrupt(
+        TestPg19::shared()?,
+        usage.dispatch(&ctx, "freeze-window", freeze(9)?),
+    )
+    .await?;
     let frozen = usage
         .dispatch(&ctx, "freeze-window", freeze(9)?)
         .await
@@ -376,112 +388,20 @@ async fn usage_admission_preserves_original_replays_and_conflicts() -> Result<()
     .await?;
     assert_eq!(audit, (1, 1, 1, 0, 1, 1, 2));
     tx.commit().await?;
+    isolation::assert_isolated(
+        &store,
+        &scope,
+        isolation::tables!["billium_usage_fact", "billium_usage_aggregate"],
+    )
+    .await?;
     metered_rating_smoke(store, &scope, &replayed).await?;
     eprintln!("Usage smoke after fixture setup: {:?}", start.elapsed());
     assert!(
-        start.elapsed() < Duration::from_secs(5),
+        start.elapsed() - before < Duration::from_secs(5),
         "usage smoke took {:?}",
         start.elapsed()
     );
-    Ok(())
-}
-
-async fn metered_rating_smoke(
-    store: billium_store_pg::PgStore,
-    scope: &TenantScope,
-    snapshot: &billium_usage::AggregateSnapshot,
-) -> Result<(), Box<dyn Error>> {
-    use billium_core::DecimalId;
-    use billium_rating::{
-        BookRating, BookRatingInput, PriceTerms, PublishPrice, RatingComponent, RatingPeriod,
-        ReplayRating, RoundingStage, UsageRevision,
-    };
-    use billium_store_pg::PgPricing;
-
-    let pricing = PgPricing::new(store);
-    let mut price = rating::version(PriceTerms::PerUnit {
-        unit_price: "1".parse()?,
-    })?;
-    price.quantity_rules.scale = 9;
-    pricing
-        .dispatch(
-            scope,
-            "metered-price",
-            PublishPrice {
-                id: PrefixedUlid::from_parts("cmd", 0, 0, 12)?,
-                received_at: NOW.parse()?,
-                price: price.clone(),
-            },
-        )
-        .await
-        .map_err(|p| p.title)?;
-    let period = &snapshot.content.window.interval;
-    let input = BookRatingInput {
-        occurrence: rating::occurrence(RatingPeriod {
-            start: period.start,
-            end: period.end,
-        })?,
-        components: vec![RatingComponent {
-            component_ref: "metered-component".into(),
-            price: price.key,
-            usage: Some(UsageRevision {
-                snapshot_ref: snapshot.snapshot_ref.clone(),
-                snapshot_digest: snapshot.snapshot_digest.clone(),
-                group: snapshot.content.window.group.clone(),
-            }),
-            tax: rating::tax()?,
-            rounding_stage: RoundingStage::AfterTax,
-            commitment_basis: None,
-        }],
-    };
-    let book = |number, input| -> Result<BookRating, Box<dyn Error>> {
-        Ok(BookRating {
-            id: PrefixedUlid::from_parts("cmd", 0, 0, number)?,
-            received_at: NOW.parse()?,
-            input,
-        })
-    };
-    let mut wrong = input.clone();
-    if let Some(usage) = &mut wrong.components[0].usage {
-        usage.snapshot_digest = "sha256:wrong".into();
-    }
-    assert_eq!(
-        pricing
-            .dispatch(scope, "metered-book", book(13, wrong)?)
-            .await
-            .err(),
-        Some(ProblemCode::UsageConflict.into())
-    );
-    let receipt = pricing
-        .dispatch(scope, "metered-book", book(14, input)?)
-        .await
-        .map_err(|p| p.title)?;
-    assert!(!receipt.replayed);
-    let run = pricing
-        .execute(
-            scope,
-            ReplayRating {
-                run_ref: PrefixedUlid::from_parts("rat", 0, 0, 14)?,
-            },
-        )
-        .await
-        .map_err(|p| p.title)?
-        .ok_or("missing metered run")?;
-    let source = run.basis.components[0]
-        .usage
-        .as_ref()
-        .ok_or("missing usage evidence")?;
-    assert_eq!(source.revision, DecimalId::new(1)?);
-    assert_eq!(source.source.snapshot_digest, snapshot.snapshot_digest);
-    assert_eq!(source.frontier_digest, snapshot.frontier.digest);
-    assert_eq!(
-        run.result.lines[0].billable_quantity.to_string(),
-        "12.000000001"
-    );
-    let money = run.result.totals;
-    assert_eq!(
-        (money.net.minor, money.tax.minor, money.gross.minor),
-        (1200, 240, 1440)
-    );
+    TestPg19::shared()?.restart()?;
+    aggregate_replay::revisions(&fixture, &usage, &ctx, &replayed, &host).await?;
     Ok(())
 }

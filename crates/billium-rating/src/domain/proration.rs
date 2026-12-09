@@ -145,4 +145,48 @@ mod tests {
         assert_eq!(amount.minor, 1500);
         Ok(())
     }
+
+    #[test]
+    fn leap_day_and_dst_prorate_using_the_pinned_clock() -> Result<(), Box<dyn Error>> {
+        for (start, effective, end, days, hours) in [
+            (
+                "2024-02-01T05:00:00Z",
+                "2024-02-29T05:00:00Z",
+                "2024-03-01T05:00:00Z",
+                (28, 29),
+                (672, 696),
+            ),
+            (
+                "2024-03-09T05:00:00Z",
+                "2024-03-11T04:00:00Z",
+                "2024-03-12T04:00:00Z",
+                (2, 3),
+                (47, 71),
+            ),
+            (
+                "2024-11-02T04:00:00Z",
+                "2024-11-04T05:00:00Z",
+                "2024-11-05T05:00:00Z",
+                (2, 3),
+                (49, 73),
+            ),
+        ] {
+            let period = RatingPeriod {
+                start: start.parse()?,
+                end: end.parse()?,
+            };
+            let effective_at = effective.parse()?;
+            let local = ProrationPolicy::LocalCalendarDays {
+                effective_at,
+                timezone: "America/New_York".into(),
+            };
+            assert_eq!(local.resolve(period)?.ratio()?, days);
+            let elapsed = ProrationPolicy::ElapsedSeconds { effective_at };
+            assert_eq!(
+                elapsed.resolve(period)?.ratio()?,
+                (hours.0 * 3600, hours.1 * 3600)
+            );
+        }
+        Ok(())
+    }
 }

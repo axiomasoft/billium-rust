@@ -1,8 +1,19 @@
 //! PHP a3910f4 CorrectionIntegrationSmokeTest::test_late_usage_reprices_full_original_period.
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/correction_period.rs"]
+mod correction_period;
+#[path = "support/isolation.rs"]
+mod isolation;
 #[path = "support/receivables.rs"]
-mod ledger;
+mod ledger_fixture;
+use ledger_fixture as ledger;
+#[path = "support/ledger.rs"]
+mod financial;
+#[path = "support/issued_usage.rs"]
+mod issued_usage;
+#[path = "support/publication.rs"]
+mod publication;
 #[expect(
     dead_code,
     reason = "The correction smoke shares price and tax fixtures"
@@ -29,49 +40,18 @@ use billium_schedule::{
 use billium_store_pg::{PgPricing, PgSchedule, PgUsage, TenantScope, UsageContext};
 use billium_testkit::TestPg19;
 use billium_usage::{
-    AdmissionEvidence, AggregateWindow, AggregationPolicy, AttributionSnapshot, CompletenessStatus,
-    FactDocument, FreezeAggregate, FreezeAggregateInput, LatePolicy, MetricModel,
-    RecordUsageSource, ReducerVersion, SourceCompleteness, SourceFact, SourceFinalityContract,
-    SourceRecord, SubmitUsage, UsageAttribution, UsageRounding, digest,
+    AggregateWindow, AggregationPolicy, CompletenessStatus, FactDocument, FreezeAggregate,
+    FreezeAggregateInput, LatePolicy, RecordUsageSource, ReducerVersion, SourceCompleteness,
+    SourceFinalityContract, SourceRecord, SubmitUsage, UsageRounding, digest,
 };
 use serde::Deserialize;
 
 const FACT: &[u8] = include_bytes!("fixtures/usage.fact.v2.json");
 const NOW: &str = "2026-11-15T00:00:00Z";
 
-struct Host;
-
-impl UsageAttribution<TenantScope> for Host {
-    async fn resolve(
-        &self,
-        scope: &TenantScope,
-        input: SourceFact<'_>,
-    ) -> Result<AdmissionEvidence, ProblemCode> {
-        let SourceFact::V2(fact) = input else {
-            return Err(ProblemCode::PolicyUnknown);
-        };
-        Ok(AdmissionEvidence {
-            metric_ref: fact.key.metric_ref.clone(),
-            metric_version: fact.key.metric_version.clone(),
-            unit: fact.key.unit.clone(),
-            sources: vec!["tariffler".into()],
-            metric_digest: fact.metric_digest.clone(),
-            model: MetricModel::AdditiveSum,
-            dimensions: vec!["region".into()],
-            stream: fact.billable_stream.clone(),
-            snapshot: AttributionSnapshot {
-                seller_ref: scope.parts().2.into(),
-                attribution: fact.attribution.clone(),
-                mapping_ref: "mapping-1".into(),
-                validity: fact.interval.clone(),
-                period_ref: "october-2026".into(),
-                period: fact.interval.clone(),
-            },
-            max_revision: None,
-            legacy: None,
-        })
-    }
-}
+#[path = "support/usage_host.rs"]
+mod usage_host;
+use usage_host::Host;
 
 fn command<C>(n: u64, input: C) -> Result<ScheduleCommand<C>, Box<dyn Error>> {
     Ok(ScheduleCommand {
@@ -224,116 +204,8 @@ async fn late_usage_books_original_period_delta_once() -> Result<(), Box<dyn Err
     let pricing = PgPricing::new(store.clone());
     let schedule =
         PgSchedule::new(store.clone()).with_event_destinations(vec!["billing".into()])?;
-    let mut price = rating::version(PriceTerms::TieredGraduated {
-        tiers: vec![
-            Tier {
-                lower: "0".parse()?,
-                upper: Some("100".parse()?),
-                unit_price: "1".parse()?,
-                flat_fee: "0".parse()?,
-            },
-            Tier {
-                lower: "100".parse()?,
-                upper: None,
-                unit_price: "0.8".parse()?,
-                flat_fee: "0".parse()?,
-            },
-        ],
-    })?;
-    price.quantity_rules.scale = 9;
-    pricing
-        .dispatch(
-            &scope,
-            "price",
-            PublishPrice {
-                id: ledger::id(5)?,
-                received_at: NOW.parse()?,
-                price: price.clone(),
-            },
-        )
-        .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
-
-    let terms = ScheduleTerms {
-        component: Component {
-            component_ref: fact.attribution.component_ref,
-            agreement_ref: fact.attribution.agreement_ref,
-            customer_ref: fact.attribution.customer_ref,
-            billing_account_ref: fact.attribution.billing_account_ref,
-            price: price.key.clone(),
-        },
-        purpose: Purpose::UsageSettlement,
-        calendar: Calendar {
-            anchor_local: "2026-10-01T00:00:00".parse()?,
-            timezone: "Etc/UTC".into(),
-            frequency: Frequency::Month,
-            interval_count: 1,
-            end_of_month: false,
-            dst_fold_policy: FoldPolicy::EarlierOffset,
-            dst_gap_policy: GapPolicy::ShiftForward,
-            cutoff_seconds: 0,
-        },
-    };
-    let quote = schedule
-        .execute(
-            &scope,
-            QuotePeriod {
-                terms: terms.clone(),
-                ordinal: 0,
-            },
-        )
-        .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
-    let schedule_ref = PrefixedUlid::from_parts("sch", 0, 0, 6)?;
-    let registered = schedule
-        .dispatch(
-            &ctx,
-            "register",
-            command(
-                6,
-                ApplyScheduleRevision {
-                    schedule_ref: schedule_ref.clone(),
-                    expected_revision: None,
-                    terms,
-                    quote_ordinal: 0,
-                    quote_digest: quote.digest,
-                },
-            )?,
-        )
-        .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
-    ledger::accepted(&registered)?;
-
-    let mut tax = rating::tax()?;
-    tax.mode = TaxMode::NoneDeclared;
-    tax.rate = "0".parse()?;
-    tax.no_tax_reason = Some("test-exempt".into());
-    #[derive(Deserialize)]
-    struct Ensured {
-        occurrence: Occurrence,
-    }
-    let booked = schedule
-        .dispatch(
-            &ctx,
-            "book",
-            command(
-                7,
-                EnsureOccurrence {
-                    schedule_ref,
-                    schedule_revision: DecimalId::new(1)?,
-                    ordinal: 0,
-                    tax,
-                    rounding_stage: RoundingStage::AfterTax,
-                    usage: Some(original_pin.clone()),
-                    commitment_basis: None,
-                    due_policy: None,
-                    no_charge: None,
-                },
-            )?,
-        )
-        .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
-    let Ensured { occurrence } = ledger::accepted(&booked)?.decode()?;
+    let (price, occurrence) =
+        correction_period::book(&pricing, &schedule, &ctx, *fact, original_pin.clone()).await?;
     assert_eq!(occurrence.gross.minor, 10_000);
 
     usage
@@ -354,15 +226,73 @@ async fn late_usage_books_original_period_delta_once() -> Result<(), Box<dyn Err
         usage: pin(&frozen)?,
         credit_mode: None,
     };
-    let applied = schedule
-        .dispatch(&ctx, "correct", command(10, input.clone())?)
+    correction_period::check_frozen_tax(&input)?;
+    let mut replacement_price = price.clone();
+    replacement_price.key.version = DecimalId::new(2)?;
+    replacement_price.terms = PriceTerms::Fixed {
+        amount: "999".parse()?,
+    };
+    pricing
+        .dispatch(
+            &scope,
+            "new-price",
+            PublishPrice {
+                id: ledger::id(21)?,
+                received_at: NOW.parse()?,
+                price: replacement_price,
+            },
+        )
         .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
-    let duplicate = schedule
-        .dispatch(&ctx, "courier-retry", command(11, input)?)
-        .await
-        .map_err(|p| format!("{}: {p:?}", line!()))?;
+        .map_err(|p| p.title)?;
+    let mut foreign_owner = ctx.clone();
+    foreign_owner
+        .session
+        .as_mut()
+        .ok_or("missing session")?
+        .owner_session_ref = "other-owner".into();
+    assert_eq!(
+        schedule
+            .dispatch(&foreign_owner, "wrong-owner", command(26, input.clone())?)
+            .await
+            .expect_err("owner fence")
+            .code(),
+        ProblemCode::RecoveryRequired
+    );
+    let mut stale = input.clone();
+    stale.expected_basis_ref = PrefixedUlid::from_parts("rat", 0, 0, 999)?;
+    assert_eq!(
+        schedule
+            .dispatch(&ctx, "stale", command(22, stale)?)
+            .await
+            .expect_err("stale predecessor")
+            .code(),
+        ProblemCode::IdempotencyConflict
+    );
+    let (_, second) = fixture.connect().await?;
+    let peer = PgSchedule::new(second).with_event_destinations(vec!["billing".into()])?;
+    let before = publication::interrupt(
+        pg,
+        schedule.dispatch(&ctx, "correct", command(10, input.clone())?),
+    )
+    .await?;
+    let (applied, duplicate) = tokio::join!(
+        schedule.dispatch(&ctx, "correct", command(10, input.clone())?),
+        peer.dispatch(&ctx, "courier-retry", command(11, input.clone())?)
+    );
+    let (applied, duplicate) = (
+        applied.map_err(|p| p.title)?,
+        duplicate.map_err(|p| p.title)?,
+    );
     assert_eq!(duplicate.result, applied.result);
+    let downtime = Instant::now();
+    pg.restart()?;
+    let downtime = downtime.elapsed();
+    let replay = schedule
+        .dispatch(&ctx, "correct", command(23, input)?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(replay.replayed);
+    assert_eq!((&replay.id, &replay.result), (&applied.id, &applied.result));
     #[derive(Deserialize)]
     struct Applied {
         correction: OccurrenceCorrection,
@@ -419,6 +349,10 @@ async fn late_usage_books_original_period_delta_once() -> Result<(), Box<dyn Err
         .map_err(|p| format!("{}: {p:?}", line!()))?
         .ok_or("missing corrected rating")?;
     assert_eq!(replayed.result.totals.gross.minor, 14_000);
+    assert_eq!(
+        replayed.basis.components[0].input.tax.mode,
+        TaxMode::NoneDeclared
+    );
     assert_eq!(replayed.basis.components[0].price, price);
     assert_eq!(replayed.rated_digest, correction.rated_digest);
 
@@ -441,10 +375,108 @@ async fn late_usage_books_original_period_delta_once() -> Result<(), Box<dyn Err
     ).fetch_one(read.conn()).await?;
     assert_eq!(audit, (2, 1, 2));
     read.commit().await?;
+    isolation::assert_isolated(
+        &store,
+        &scope,
+        isolation::tables!["billium_schedule_usage_correction"],
+    )
+    .await?;
     assert!(
-        started.elapsed() < Duration::from_secs(5),
+        started.elapsed() - before - downtime < Duration::from_secs(5),
         "correction smoke took {:?}",
         started.elapsed()
     );
+    let finance = financial::Ledger {
+        store: store.clone(),
+        ctx: ctx.clone(),
+        at: NOW.parse()?,
+    };
+    issued_usage::issue(&finance, 27, "supplemental", obligation_ref).await?;
+    let billium_schedule::OccurrenceOutcome::Obligated {
+        obligation_ref: original,
+    } = &occurrence.outcome
+    else {
+        return Err("missing original obligation".into());
+    };
+    issued_usage::issue(&finance, 40, "original", original).await?;
+    let submitted = submission(8, "fact-2", "50")?;
+    correction_period::revise(&usage, &usage_ctx, &submitted.original, 29, "0").await?;
+    let revised = correction_period::revise(
+        &usage,
+        &usage_ctx,
+        &submission(1, "fact-1", "100")?.original,
+        42,
+        "20",
+    )
+    .await?;
+    let split = usage
+        .dispatch(
+            &usage_ctx,
+            "split",
+            freeze(43, Some(pin(&frozen)?.snapshot_digest))?,
+        )
+        .await
+        .map_err(|p| p.title)?;
+    correction_period::check_split(&finance, &schedule, &correction, pin(&split)?).await?;
+    correction_period::revise(&usage, &usage_ctx, &revised, 46, "100").await?;
+    let next = usage
+        .dispatch(
+            &usage_ctx,
+            "return",
+            freeze(30, Some(pin(&split)?.snapshot_digest))?,
+        )
+        .await
+        .map_err(|p| p.title)?;
+    let mut undo = CorrectOccurrenceUsage {
+        occurrence_ref: occurrence.occurrence_ref.clone(),
+        expected_basis_ref: correction.corrected_basis_ref.clone(),
+        usage: pin(&next)?,
+        credit_mode: None,
+    };
+    assert_eq!(
+        schedule
+            .dispatch(&ctx, "return", command(31, undo.clone())?)
+            .await
+            .expect_err("missing release policy")
+            .code(),
+        ProblemCode::ValidationInvalid
+    );
+    undo.credit_mode = Some(billium_ledger::CreditNoteMode::ReverseAllocations);
+    let returned = schedule
+        .dispatch(&ctx, "return", command(32, undo.clone())?)
+        .await
+        .map_err(|p| p.title)?;
+    let Applied { correction: credit } = ledger::accepted(&returned)?.decode()?;
+    assert_eq!(
+        (
+            credit.delta.net.minor,
+            credit.delta.tax.minor,
+            credit.delta.gross.minor
+        ),
+        (-4000, 0, -4000)
+    );
+    assert_eq!(credit.original_basis_ref, occurrence.rated_basis_ref);
+    assert_eq!(credit.predecessor_basis_ref, correction.corrected_basis_ref);
+    assert_eq!(credit.service_period, occurrence.period.service_period);
+    assert!(matches!(
+        credit.outcome,
+        CorrectionOutcome::CreditNote { .. }
+    ));
+    for (n, key) in [(33, "return"), (34, "return-alias")] {
+        let retry = schedule
+            .dispatch(&ctx, key, command(n, undo.clone())?)
+            .await
+            .map_err(|p| p.title)?;
+        assert_eq!(retry.result, returned.result);
+    }
+    assert_eq!(
+        correction_period::balances(&finance).await?,
+        [(10000, 6000), (4000, 4000)]
+    );
+    let history = schedule
+        .execute(&scope, ReadOccurrenceCorrections(occurrence.occurrence_ref))
+        .await
+        .map_err(|p| p.title)?;
+    assert_eq!(history, [correction, credit]);
     Ok(())
 }

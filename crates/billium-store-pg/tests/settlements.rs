@@ -19,6 +19,8 @@ use std::{
 
 #[path = "support/active_session.rs"]
 mod active_session;
+#[path = "support/isolation.rs"]
+mod isolation;
 #[path = "support/ledger.rs"]
 mod ledger;
 #[path = "support/receivables.rs"]
@@ -253,12 +255,30 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
     let prepaid = || AllocationSource::CustomerCredit {
         credit_ref: "credit-a".into(),
     };
-    for (n, key, minor) in [(9, "p1", 2000), (10, "p2", 3000)] {
+    for (n, key, minor) in [(9, "p1", 2000), (10, "p2", 2999)] {
         accepted(
             &ledger
                 .dispatch(n, key, &allocation(key, minor, prepaid()))
                 .await?,
         )?;
+    }
+    let (_, second) = fixture.connect().await?;
+    let peer = Ledger {
+        store: second,
+        ctx: context(&scope)?,
+        at: ledger.at,
+    };
+    let left = allocation("last-left", 1, prepaid());
+    let right = allocation("last-right", 1, prepaid());
+    let (a, b) = tokio::join!(
+        ledger.dispatch(40, "last-left", &left),
+        peer.dispatch(41, "last-right", &right)
+    );
+    let (a, b) = (a?, b?);
+    match (accepted(&a), accepted(&b)) {
+        (Ok(_), Err(ProblemCode::AllocationExceedsAvailable))
+        | (Err(ProblemCode::AllocationExceedsAvailable), Ok(_)) => {}
+        results => panic!("last minor spent incorrectly: {results:?}"),
     }
     assert_eq!(
         accepted(
@@ -331,7 +351,7 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
     let evidence:(i64,i64,i64)=sqlx::query_as("SELECT count(DISTINCT a.posted_seq),count(DISTINCT r.id),count(DISTINCT e.id)
         FROM billium_allocation a JOIN billium_idempotency_receipt r ON r.id=a.receipt_id AND r.outcome='accepted'
         JOIN billium_outbox_event e ON e.receipt_id=r.id").fetch_one(tx.conn()).await?;
-    assert_eq!(evidence, (8, 7, 8));
+    assert_eq!(evidence, (9, 8, 9));
     tx.commit().await?;
     eprintln!("Settlement smoke after PG readiness: {:?}", start.elapsed());
     assert!(
@@ -339,5 +359,80 @@ async fn payments_and_credit_settle_and_reverse_through_the_financial_bus()
         "settlement smoke took {:?}",
         start.elapsed()
     );
+    observe(&ledger, 4, "pay-a", 3, "100.00").await?;
+    let refund = ReallocatePayment {
+        refunded_minor: 10_000,
+        mode: ReallocationMode::Reversal,
+        ..reallocate
+    };
+    let credit_note = IssueCreditNote {
+        billing_account_ref: ACCOUNT.into(),
+        credit_note_ref: "race-note".into(),
+        invoice_ref: "inv-a".into(),
+        mode: CreditNoteMode::ReverseAllocations,
+        reason: "price-correction".into(),
+        legal_document_ref: None,
+        lines: vec![CreditNoteLine {
+            obligation_ref: DEBT.into(),
+            money: rub(1),
+        }],
+    };
+    let (refund_result, note_result) = tokio::join!(
+        ledger.dispatch(42, "release-refund", &refund),
+        peer.dispatch(43, "release-credit", &credit_note)
+    );
+    let refund_result = refund_result?;
+    let note_result = note_result?;
+    let refund_body: Value = accepted(&refund_result)?.decode()?;
+    let note_body: Value = accepted(&note_result)?.decode()?;
+    let released = note_body["lines"][0]["released_minor"]
+        .as_str()
+        .ok_or("missing release")?
+        .parse::<i64>()?;
+    assert!([0, 1].contains(&released));
+    assert_eq!(refund_body["excess_minor"], (2000 - released).to_string());
+    pg.restart()?;
+    let (_, restarted) = fixture.connect().await?;
+    let recovered = Ledger {
+        store: restarted,
+        ctx: context(&scope)?,
+        at: ledger.at,
+    };
+    let replay = recovered
+        .dispatch(44, "release-credit", &credit_note)
+        .await?;
+    assert!(replay.replayed);
+    assert_eq!(
+        (replay.id, replay.result),
+        (note_result.id, note_result.result)
+    );
+    let balance = recovered
+        .store
+        .execute(&scope, payment("pay-a"))
+        .await
+        .map_err(|p| p.title)?;
+    assert_eq!((balance.allocated, balance.spendable()?), (rub(0), rub(0)));
+    assert_eq!(
+        recovered
+            .store
+            .execute(&scope, read())
+            .await
+            .map_err(|p| p.title)?
+            .open,
+        rub(1999)
+    );
+    isolation::assert_isolated(
+        &recovered.store,
+        &scope,
+        isolation::tables![
+            "billium_allocation",
+            "billium_obligation",
+            "billium_observed_payment",
+            "billium_customer_credit",
+            "billium_invoice",
+            "billium_payment_revision",
+        ],
+    )
+    .await?;
     Ok(())
 }
