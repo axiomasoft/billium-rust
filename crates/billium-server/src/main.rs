@@ -5,7 +5,10 @@
 //! `wakeup_ca_pem` to the trusted CA certificate for an HTTPS consumer.
 #![forbid(unsafe_code)]
 mod accounting;
-use billium_api::{AccountingSubscriber, LedgerHost, accounting_router, router};
+use billium_api::{
+    AccountingSubscriber, HttpProfile, LEGACY_OPENAPI, LedgerHost, accounting_router,
+    ledger_bindings, router_with_legacy,
+};
 use billium_core::UtcTimestamp;
 use billium_platform::ObservationGrant;
 use billium_store_pg::{
@@ -21,6 +24,8 @@ use std::{collections::HashMap, env, error::Error, fs, net::SocketAddr};
 #[serde(deny_unknown_fields)]
 struct HostConfig {
     listen: SocketAddr,
+    #[serde(default)]
+    profile: HttpProfile,
     accounting_subscriber: Option<accounting::ExportConfig>,
     accounting_tax_context: Option<billium_platform::JsonObject>,
     schema: String,
@@ -51,6 +56,10 @@ fn key(hex: &str) -> Result<[u8; 32], hex::FromHexError> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
+    if env::args_os().nth(1).is_some_and(|arg| arg == "--openapi") {
+        print!("{LEGACY_OPENAPI}");
+        return Ok(());
+    }
     let config: HostConfig = serde_json::from_slice(&fs::read(env::var("BILLIUM_HOST_CONFIG")?)?)?;
     let scope = TenantScope::new(
         &config.tenant,
@@ -113,8 +122,16 @@ async fn main() -> Result<(), Box<dyn Error>> {
         verifier: Ed25519Verifier::new(HashMap::from([(config.client_kid, client)])),
         signer: Ed25519Signer::new(config.server_kid, signer),
     };
+    if !matches!(
+        config.profile,
+        HttpProfile::LedgerOnly | HttpProfile::EmbeddedCommerz
+    ) {
+        return Err("this server requires an observation-delivery profile".into());
+    }
+    let bindings = ledger_bindings(host.store.clone())?;
+    let app = router_with_legacy(host, config.profile, bindings)?.merge(export);
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     println!("{}", listener.local_addr()?);
-    axum::serve(listener, router(host).merge(export)).await?;
+    axum::serve(listener, app).await?;
     Ok(())
 }

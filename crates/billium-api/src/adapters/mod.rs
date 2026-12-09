@@ -2,6 +2,11 @@ mod accounting;
 pub use accounting::{AccountingSubscriber, accounting_router};
 mod documents;
 mod fiscal;
+mod reallocations;
+mod surface;
+pub use surface::{
+    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse, router_with_legacy,
+};
 
 pub use fiscal::router_with_fiscal;
 
@@ -17,17 +22,21 @@ use axum::{
 use billium_core::{PrefixedUlid, ProblemCode, ProblemDetails, scan_json_strict};
 use billium_store_pg::PgDocumentRendering;
 use billium_wire::{WIRE_SIGNATURE_HEADER, sign_json, verify_json};
+pub use reallocations::ledger_bindings;
 use serde_json::{Value, json};
-use std::sync::Arc;
+use std::{collections::BTreeMap, sync::Arc};
+use surface::Endpoint;
+use surface::Published;
 
 /// Mount the complete ledger-only profile with a single principal's verified host grant.
 pub fn router(host: LedgerHost) -> Router {
-    ledger_routes().with_state(Arc::new(host))
+    router_with_legacy(host, HttpProfile::LedgerOnly, LegacyBindings::default())
+        .expect("ledger-only built-in routes")
 }
 
 /// Mount signed document commands and readRender for an embedded document host.
 pub fn router_with_documents(host: LedgerHost, documents: PgDocumentRendering) -> Router {
-    ledger_routes()
+    ledger_routes(HttpProfile::LedgerOnly)
         .route(
             "/billium/v1/sellers/{sellerRef}/document-commands",
             post(seller),
@@ -36,18 +45,17 @@ pub fn router_with_documents(host: LedgerHost, documents: PgDocumentRendering) -
         .with_state(Arc::new(host))
 }
 
-fn ledger_routes() -> Router<Arc<LedgerHost>> {
-    Router::new()
-        .route("/billium/live", get(metadata))
-        .route("/billium/ready", get(metadata))
-        .route("/billium/v1/capabilities", get(metadata))
-        .route("/billium/v1/capabilities/v2", get(metadata))
-        .route("/billium/v1/sellers/{sellerRef}/observations", post(seller))
-        .route("/billium/v1/sellers/{sellerRef}/queries", post(seller))
-        .route(
-            "/billium/v1/sellers/{sellerRef}/receipts/find",
-            post(seller),
+fn ledger_routes(profile: HttpProfile) -> Router<Arc<LedgerHost>> {
+    surface::builtin_paths(profile).fold(Router::new(), |router, (path, metadata_route)| {
+        router.route(
+            path,
+            if metadata_route {
+                get(metadata)
+            } else {
+                post(seller)
+            },
         )
+    })
 }
 
 type Outcome = Result<(u16, Value), ProblemDetails>;
@@ -58,6 +66,7 @@ fn signed_response(host: &LedgerHost, outcome: Outcome) -> Response {
 
 fn sign_outcome(signer: &billium_wire::Ed25519Signer, outcome: Outcome) -> Response {
     let (status, mime, value) = match outcome {
+        Ok((204, _)) => return StatusCode::NO_CONTENT.into_response(),
         Ok((s, v)) => (s, "application/json", v),
         Err(mut p) => {
             if p.code() == ProblemCode::ReferenceUnknown {
@@ -101,7 +110,11 @@ fn signature(req: &Request) -> Result<&str, ProblemCode> {
     Ok(value)
 }
 
-async fn metadata(State(host): State<Arc<LedgerHost>>, req: Request) -> Response {
+async fn metadata(
+    State(host): State<Arc<LedgerHost>>,
+    published: Option<Extension<Arc<Published>>>,
+    req: Request,
+) -> Response {
     let path = req.uri().path().to_owned();
     let message = json!({"method":"GET","path":path}).to_string();
     let verified = signature(&req).and_then(|header| {
@@ -124,9 +137,15 @@ async fn metadata(State(host): State<Arc<LedgerHost>>, req: Request) -> Response
         }
         _ => signed_response(
             &host,
-            host.capabilities(path.ends_with("/v2"))
-                .await
-                .map(|v| (200, v)),
+            async {
+                let v2 = path.ends_with("/v2");
+                let mut body = host.capabilities(v2).await?;
+                if let Some(Extension(published)) = published {
+                    published.add_capabilities(&mut body, v2);
+                }
+                Ok((200, crate::application::digest(body)?))
+            }
+            .await,
         ),
     }
 }
@@ -141,14 +160,21 @@ fn depth(v: &Value) -> usize {
 
 async fn seller(
     State(host): State<Arc<LedgerHost>>,
-    Path(seller): Path<String>,
+    Path(selectors): Path<BTreeMap<String, String>>,
+    endpoint: Option<Extension<Endpoint>>,
     documents: Option<Extension<Arc<PgDocumentRendering>>>,
     fiscal: Option<Extension<Arc<fiscal::FiscalHost>>>,
     req: Request,
 ) -> Response {
     let documents = documents.as_ref().map(|extension| extension.0.as_ref());
     let fiscal = fiscal.as_ref().map(|extension| extension.0.as_ref());
-    let outcome = handle(&host, &seller, documents, fiscal, req).await;
+    let outcome = handle(
+        &host,
+        &selectors,
+        (endpoint.as_deref(), documents, fiscal),
+        req,
+    )
+    .await;
     let mut response = signed_response(&host, outcome);
     if documents.is_some() || fiscal.is_some() {
         response.headers_mut().insert(
@@ -161,27 +187,36 @@ async fn seller(
 
 async fn handle(
     host: &LedgerHost,
-    seller: &str,
-    documents: Option<&PgDocumentRendering>,
-    fiscal: Option<&fiscal::FiscalHost>,
+    selectors: &BTreeMap<String, String>,
+    (endpoint, documents, fiscal): (
+        Option<&Endpoint>,
+        Option<&PgDocumentRendering>,
+        Option<&fiscal::FiscalHost>,
+    ),
     req: Request,
 ) -> Outcome {
     let sig = signature(&req)?.to_owned();
+    let (_, installation, authorized, env) = host.context.financial.scope.parts();
+    let mut keys = req.headers().get_all("idempotency-key").iter();
+    let first_key = keys.next().cloned();
+    let duplicate_key = keys.next().is_some();
     let json_type = req
         .headers()
         .get(header::CONTENT_TYPE)
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.split(';').next())
-        .is_some_and(|s| s.eq_ignore_ascii_case("application/json"));
-    let expected = match req.uri().path().rsplit('/').next() {
-        Some("observations") => "payment.observation.v1",
-        Some("fiscal-commands") => "execution.fiscal.command.v1",
-        Some("fiscal-work") => "execution.fiscal.work.v1",
-        Some("fiscal-read") => "execution.fiscal.read.v1",
-        Some("document-commands") => "documents.command.v1",
-        Some("queries") => "billium.query.v1",
-        _ => "receipt.find.v1",
-    };
+        .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
+    let expected = endpoint
+        .and_then(|endpoint| endpoint.route.schema.as_deref())
+        .unwrap_or_else(|| match req.uri().path().rsplit('/').next() {
+            Some("observations") => "payment.observation.v1",
+            Some("fiscal-commands") => "execution.fiscal.command.v1",
+            Some("fiscal-work") => "execution.fiscal.work.v1",
+            Some("fiscal-read") => "execution.fiscal.read.v1",
+            Some("document-commands") => "documents.command.v1",
+            Some("queries") => "billium.query.v1",
+            _ => "receipt.find.v1",
+        });
     let bytes = to_bytes(req.into_body(), BODY_LIMIT)
         .await
         .map_err(|_| ProblemCode::ValidationInvalid)?;
@@ -196,15 +231,24 @@ async fn handle(
         .envelope_digest("digest")
         .map_err(|_| ProblemCode::ValidationInvalid)?;
     let body: Value = doc.decode().map_err(|_| ProblemCode::ValidationInvalid)?;
-    let (_, installation, authorized, env) = host.context.financial.scope.parts();
-    if seller != authorized
-        || body["sellerRef"] != seller
-        || body["installationRef"] != installation
-        || body["environment"] != env
+    let usage = matches!(expected, "usage.fact.v1" | "usage.fact.v2");
+    let feed = expected == "billium.feed.open.v1";
+    if selectors
+        .get("sellerRef")
+        .is_none_or(|seller| seller != authorized)
+        || body["sellerRef"] != authorized
+        || (!usage && (body["installationRef"] != installation || body["environment"] != env))
+        || (feed
+            && (body["scope"]["sellerRef"] != authorized
+                || body["scope"]["installationRef"] != installation
+                || body["scope"]["environment"] != env))
+        || selectors
+            .get("operationRef")
+            .is_some_and(|reference| body["operationRef"] != *reference)
     {
         return Err(ProblemCode::AuthDenied.into());
     }
-    if !json_type || depth(&body) > 32 {
+    if !json_type || depth(&body) > crate::application::DEPTH_LIMIT {
         return Err(ProblemCode::ValidationInvalid.into());
     }
     if body["schema"] != expected {
@@ -212,6 +256,22 @@ async fn handle(
     }
     if body.get("digest").is_some_and(|v| v != &digest) {
         return Err(ProblemCode::ValidationInvalid.into());
+    }
+    let command_key = command_key(expected, &body);
+    if duplicate_key
+        || first_key.is_some_and(|key| {
+            !endpoint.is_some_and(|endpoint| endpoint.route.idempotency_header)
+                || key
+                    .to_str()
+                    .ok()
+                    .zip(command_key.as_deref())
+                    .is_none_or(|(header, body)| header != body)
+        })
+    {
+        return Err(ProblemCode::ValidationInvalid.into());
+    }
+    if let Some(endpoint) = endpoint {
+        return endpoint.dispatch(&host.context, body, command_key).await;
     }
     if let Some(fields) = body.as_object() {
         let specific = match expected {
@@ -236,6 +296,12 @@ async fn handle(
     }
     match expected {
         "payment.observation.v1" => {
+            if body["sourceAuthority"] != host.context.grant.source
+                || body["sourceLineage"] != host.context.grant.lineage
+                || body["partitionRef"] != host.context.grant.partition
+            {
+                return Err(ProblemCode::AuthDenied.into());
+            }
             let now = jiff::Timestamp::now();
             let key = request_id(now, "ibx")?;
             host.observe(
@@ -257,6 +323,18 @@ async fn handle(
         "billium.query.v1" => Ok((200, host.query(&body).await?)),
         _ => Ok((200, host.receipt(&body).await?)),
     }
+}
+
+fn command_key(schema: &str, body: &Value) -> Option<String> {
+    if schema == "usage.fact.v2" {
+        return Some(format!(
+            "{}:{}:{}",
+            body["source"].as_str()?,
+            body["factId"].as_str()?,
+            body["revision"].as_u64()?
+        ));
+    }
+    body["commandKey"].as_str().map(str::to_owned)
 }
 
 fn request_id(now: jiff::Timestamp, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {
@@ -318,12 +396,41 @@ mod tests {
             signer: Ed25519Signer::new("server".into(), SigningKey::from_bytes(&[8; 32])),
             verifier,
         };
-        let app = router(host);
+        let bindings = ledger_bindings(host.store.clone())?;
+        let app = router_with_legacy(host, HttpProfile::LedgerOnly, bindings)?;
         for (path, expected) in [("/billium/live", 200), ("/billium/ready", 401)] {
             let request = Request::builder()
                 .uri(path)
                 .header(WIRE_SIGNATURE_HEADER, &signature)
                 .body(Body::empty())?;
+            assert_eq!(
+                app.clone().oneshot(request).await?.status().as_u16(),
+                expected
+            );
+        }
+        let path = "/billium/v1/sellers/seller-a/allocations/reallocate";
+        let command = json!({
+            "schema":"allocation.reallocate.v1",
+            "installationRef":"inst-test","environment":"test","sellerRef":"seller-a",
+            "commandKey":"36a2d625-aa39-426d-92d4-0f76e6b36595",
+            "paymentRef":"payment-1","policyVersion":"refund/1","mode":"reversal",
+        })
+        .to_string();
+        let signature = sign_json(&signer, command.as_bytes())?;
+        for (target, key, expected) in [
+            (path.to_owned(), "wrong", 400),
+            (path.replace("seller-a", "other"), "wrong", 403),
+            (
+                path.replace("allocations/reallocate", "payments/execute"),
+                "wrong",
+                404,
+            ),
+        ] {
+            let request = Request::post(target)
+                .header(WIRE_SIGNATURE_HEADER, &signature)
+                .header(header::CONTENT_TYPE, "application/json")
+                .header("Idempotency-Key", key)
+                .body(Body::from(command.clone()))?;
             assert_eq!(
                 app.clone().oneshot(request).await?.status().as_u16(),
                 expected

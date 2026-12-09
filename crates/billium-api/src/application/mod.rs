@@ -5,17 +5,18 @@ use billium_platform::{OpaqueReceipt, ReceiptResult};
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_store_pg::{
     CheckLedgerAdmission, ObservationContext, PaymentObservationContext, PgPaymentObservations,
-    ReadLedgerPayment,
+    ReadLedgerPayment, ReadReallocationReceipt,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
 
 pub(crate) const BODY_LIMIT: usize = 65_536;
+pub(crate) const DEPTH_LIMIT: usize = 32;
 const OLD_HASH: &str = "sha256:224975f07c97b8793498f4aec142bdd4aa2be29c3bded382853d0b7fa845a0ad";
 const CURRENT_HASH: &str =
     "sha256:df22020ea1cd1761b84d9260ba733483ecce9bc6c6fa293f36b7fdf6b32e4147";
 
-fn digest(mut body: Value) -> Result<Value, ProblemCode> {
+pub(crate) fn digest(mut body: Value) -> Result<Value, ProblemCode> {
     body["digest"] = json!(
         scan_json_strict(body.to_string().as_bytes())
             .and_then(|d| d.envelope_digest("digest"))
@@ -59,7 +60,7 @@ impl LedgerHost {
             "moduleApiVersions":{"platform":"1.0.0","ledger":"1.0.0"},"catalogs":[],"selectionMode":"explicit",
             "features":{"charge":false,"refund":false,"find":false,"receipt":true,"document":false,"execution":false},
             "effects":{"sale":false,"authorize":false,"capture":false,"voidAuthorization":false,"cancel":false},
-            "limits":{"maxBodyBytes":BODY_LIMIT,"maxDepth":32},"lookupCompletenessPolicyRef":"BC-ENV-16"});
+            "limits":{"maxBodyBytes":BODY_LIMIT,"maxDepth":DEPTH_LIMIT},"lookupCompletenessPolicyRef":"BC-ENV-16"});
         if v2 {
             body["supportedSpecRevisions"] =
                 json!([{"revision":"2027-01","specHash":CURRENT_HASH}]);
@@ -71,7 +72,7 @@ impl LedgerHost {
                 body[name] = json!([]);
             }
         }
-        Ok(digest(body)?)
+        Ok(body)
     }
 
     pub(crate) async fn query(&self, body: &Value) -> Result<Value, ProblemDetails> {
@@ -121,7 +122,23 @@ impl LedgerHost {
         let reference = body["receiptRef"]
             .as_str()
             .ok_or(ProblemCode::ValidationInvalid)?;
-        let allocation = self.allocation(reference, None).await?;
+        let allocation = if reference.starts_with("reallocation:") {
+            let Some(ReceiptResult::Accepted { body, .. }) = self
+                .store
+                .execute(&self.context, ReadReallocationReceipt(reference.into()))
+                .await?
+            else {
+                return Err(ProblemCode::LookupUnavailable.into());
+            };
+            self.envelope(
+                "ledger.allocation_receipt.v1",
+                json!({
+                    "receiptRef":reference,"kind":"reallocation","body":body,"replayed":false
+                }),
+            )?
+        } else {
+            self.allocation(reference, None).await?
+        };
         Ok(self.envelope("receipt.find.v1",json!({"receiptRef":reference,"status":"found","receiptSchema":"ledger.allocation_receipt.v1","body":allocation}))?)
     }
 

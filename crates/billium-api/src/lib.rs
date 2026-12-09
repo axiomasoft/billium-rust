@@ -5,7 +5,10 @@ mod application;
 
 /// Production entry point shared by the standalone server and embedded hosts.
 pub use adapters::{AccountingSubscriber, accounting_router};
-pub use adapters::{router, router_with_documents, router_with_fiscal};
+pub use adapters::{
+    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse, ledger_bindings,
+    router, router_with_documents, router_with_fiscal, router_with_legacy,
+};
 use billium_store_pg::{ObservationContext, PgStore};
 use billium_wire::{Ed25519Signer, Ed25519Verifier};
 

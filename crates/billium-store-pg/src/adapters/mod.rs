@@ -7,7 +7,7 @@ pub use documents::{PgDocumentRendering, PgDocuments};
 mod observations;
 pub use observations::*;
 mod receivables;
-pub use receivables::ReceivableHandler;
+pub use receivables::{LegacyReallocation, ReadReallocationReceipt, ReceivableHandler};
 mod accounting;
 mod authority;
 mod control_receipt;

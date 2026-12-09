@@ -22,7 +22,7 @@ pub fn router_with_fiscal(
     manage: bool,
 ) -> Result<Router, ProblemCode> {
     let context = ExecutionContext::new(host.context.financial.clone(), namespace, manage)?;
-    Ok(ledger_routes()
+    Ok(ledger_routes(super::HttpProfile::LedgerOnly)
         .route(
             "/billium/v1/sellers/{sellerRef}/fiscal-commands",
             post(seller),

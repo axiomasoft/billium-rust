@@ -177,6 +177,19 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
     let (status, found) = call(path("receipts/find"), Some(q)).await?;
     assert_eq!(status, 200);
     assert_eq!(found["body"], receipt);
+    let mut reallocate = request("allocation.reallocate.v1");
+    reallocate["commandKey"] = json!("36a2d625-aa39-426d-92d4-0f76e6b36595");
+    reallocate["policyVersion"] = json!("refund/1");
+    reallocate["mode"] = json!("reversal");
+    for (payment, status, code) in [
+        ("foreign-or-absent", 403, "billium.auth.denied"),
+        ("op-1", 400, "billium.validation.invalid"),
+    ] {
+        reallocate["paymentRef"] = json!(payment);
+        let (actual, problem) =
+            call(path("allocations/reallocate"), Some(reallocate.clone())).await?;
+        assert_eq!((actual, &problem["code"]), (status, &json!(code)));
+    }
     assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }

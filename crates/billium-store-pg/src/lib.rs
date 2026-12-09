@@ -12,6 +12,7 @@ pub use adapters::{
     PgPaymentObservations, PgRelay, PgStore, PruneEvents, ReadOutboxWatermark, ReceivableHandler,
     RefundReconciler, RelayReport, StoreError, TenantTx, migrate_platform,
 };
+pub use adapters::{LegacyReallocation, ReadReallocationReceipt};
 pub use application::CommandLeaseEpoch;
 pub use domain::{AdoptedSession, FinancialContext, TenantScope};
 pub use ports::SemanticQuery;

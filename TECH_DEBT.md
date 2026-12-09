@@ -127,3 +127,7 @@
 - [PASS-2] P6.3 · plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md:1 · §6.4. Independent reviewer reproduces the scoped gate on the candidate SHA and records the result.
 - [PASS-2] P8.1a §6a.3 · crates/billium-store-pg/tests/history_import.rs:1 · Restart between observation_queued and ledger receipt, race same-revision conflicts, verify missing-parent quarantine and rollback under PG 19.
 - [PASS-2] P8.1a §6a.4 · plan/phases/phase-08-migration/P8.1-history-import.md:1 · Independent reviewer reruns the full slice gate on the candidate SHA and records the result.
+
+- [PASS-2] P7.1a · crates/billium-api/src/adapters/mod.rs:149 · §6a.3. Сверить 31 код и атрибуты, дубликаты заголовков, несовместимую версию, HTTP 202/409/423 и повторный поиск результата после retry.
+- [PASS-2] P7.1a · crates/billium-store-pg/src/adapters/receivables/legacy_reallocation.rs:30 · Воспроизвести рестарт и конкуренцию повторной аллокации с новым возвратом и проверить PostgreSQL 19 FORCE RLS между продавцами и арендаторами.
+- [PASS-2] P7.1a · plan/phases/phase-07-delivery/P7.1-http-surface.md:81 · §6a.4. Независимый ревьюер воспроизводит §5a на SHA кандидата и прикладывает результат к карточке.
