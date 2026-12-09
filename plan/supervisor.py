@@ -81,7 +81,7 @@ def load_cards() -> dict[str, dict]:
             unit_id = tid if s_tok == tid else f"{tid}{s_tok}"
             slice_id = None if s_tok == tid else s_tok
             model = "gpt-6.2-astra" if unit_id in ASTRA_UNITS else "gpt-6.2-sol"
-            effort = "high" if model == "gpt-6.2-astra" else "medium"
+            effort = "medium"
             slices.append(
                 {
                     "unit": unit_id,
