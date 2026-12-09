@@ -3,19 +3,22 @@
 //! | Billium a3910f4, IdempotencyStoreTest::test_replay_after_restart_returns_the_original_receipt | Purge pool and rebuild runner | Same ID and body, one effect, changed input returns the original conflict |
 //! | Billium a3910f4, OperationRunnerTest and migrations 100001, 100005–100007 | Commit or refuse and repair opaque lookup | Accepted root has one journal row and event, refused root keeps only its receipt, repeated repair restores the original |
 use std::{
+    collections::BTreeMap,
     error::Error,
     time::{Duration, Instant},
 };
 
-use billium_core::{PrefixedUlid, ProblemCode};
+use billium_core::{DecimalId, PrefixedUlid, ProblemCode};
 use billium_platform::{
-    AppliedCommand, BusinessRefusal, FinancialCommand, FinancialOperation, JsonObject,
-    OpaqueReceipt, OutboxEvent,
+    AppliedCommand, BusinessRefusal, FinancialCommand, FinancialOperation, JsonObject, ModuleState,
+    ModuleStatus, ModuleTransitionEvidence, OpaqueReceipt, OperationClass, OutboxEvent,
+    TransitionFacts,
 };
 use billium_ports::{CommandBus, SemanticQuery};
 use billium_store_pg::{
-    AdoptedSession, BackfillReceiptLookup, FinancialContext, PgFinancialRunner, TenantScope,
-    TenantTx,
+    AdoptedSession, BackfillReceiptLookup, FinancialContext, ModuleOperator, ModuleTransition,
+    PgFinancialRunner, PgModuleLifecycle, PreviewModule, ReadModule, TenantScope, TenantTx,
+    TransitionModule,
 };
 use billium_testkit::TestPg19;
 use sqlx::{Connection, PgConnection};
@@ -106,6 +109,20 @@ fn command(seed: u64, body: &[u8]) -> Result<FinancialCommand, ProblemCode> {
     )
 }
 
+struct InstalledLedger;
+
+impl ModuleTransitionEvidence<TenantTx> for InstalledLedger {
+    async fn read(
+        &self,
+        _: &mut TenantTx,
+        module: &str,
+        _: ModuleStatus,
+        _: Option<&str>,
+    ) -> Result<Option<TransitionFacts>, ProblemCode> {
+        Ok((module == "ledger").then(TransitionFacts::default))
+    }
+}
+
 #[tokio::test]
 async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error>> {
     let pg = TestPg19::shared()?;
@@ -147,6 +164,73 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
         .await
         .expect_err("projection aborts root");
     assert_eq!(failed, ProblemCode::LookupUnavailable.into());
+
+    let lifecycle = PgModuleLifecycle::new(store.clone(), InstalledLedger)?;
+    let operator = ModuleOperator {
+        scope: ctx.scope.clone(),
+        actor_ref: "authorized-operator".into(),
+    };
+    let target = ModuleState::Draining;
+    let query = PreviewModule {
+        module_id: "ledger".into(),
+        target: Some(target),
+        evidence_ref: None,
+    };
+    let preview = lifecycle.execute(&ctx.scope, query).await.unwrap();
+    assert!(preview.blockers.is_empty());
+    assert!(
+        preview
+            .still_served
+            .contains(&OperationClass::HistoricalRead)
+    );
+    assert!(
+        preview
+            .still_served
+            .contains(&OperationClass::UnknownResolution)
+    );
+    let transition = TransitionModule {
+        id: PrefixedUlid::from_parts("cmd", 0, 0, 8)?,
+        occurred_at: "2026-12-01T00:00:00Z".parse()?,
+        request: ModuleTransition {
+            module_id: "ledger".into(),
+            target,
+            expected_generation: DecimalId::new(1)?,
+            evidence_ref: None,
+            reason: "stop new work".into(),
+        },
+        cascade_ids: BTreeMap::new(),
+    };
+    let disabled = lifecycle
+        .dispatch(&operator, "ledger-drain", transition)
+        .await
+        .unwrap();
+    let state = lifecycle
+        .execute(&ctx.scope, ReadModule("ledger".into()))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        (state.state, state.generation.get()),
+        (ModuleState::Draining, 2)
+    );
+    let blocked = runner
+        .dispatch(&ctx, "new-after-drain", command(9, b"{}")?)
+        .await
+        .unwrap_err();
+    assert_eq!(blocked, ProblemCode::ModuleUnavailable.into());
+    let mut read = store.begin_read(&ctx.scope).await?;
+    let payload: String = sqlx::query_scalar("SELECT payload FROM billium_outbox_event WHERE type='platform.module.transitioned' AND receipt_id=$1")
+        .bind(disabled.id.as_str()).fetch_one(read.conn()).await?;
+    assert_eq!(
+        payload,
+        r#"{"transitions":[{"from":"accepting","generation":"2","moduleId":"ledger","to":"draining","transitionRef":"ledger-drain"}]}"#
+    );
+    read.commit().await?;
+    eprintln!(
+        "Lifecycle smoke after PG readiness took {:?}",
+        started.elapsed()
+    );
+    drop(lifecycle);
 
     // Purge connections and recreate both the production store and command runner as in PHP.
     drop(runner);
@@ -203,7 +287,7 @@ async fn financial_command_survives_runner_restart() -> Result<(), Box<dyn Error
         (SELECT count(*) FROM billium_money_commit_log WHERE kind='ledger.test_effect' AND session_epoch=1),
         (SELECT count(*) FROM billium_outbox_event)")
         .fetch_one(read.conn()).await?;
-    assert_eq!(rows, (2, 1, 1, 1, 1));
+    assert_eq!(rows, (3, 1, 1, 1, 2));
     let payload: String = sqlx::query_scalar("SELECT payload FROM billium_outbox_event WHERE type='obligation.created.v1' AND receipt_id=$1")
         .bind(first.id.as_str()).fetch_one(read.conn()).await?;
     assert_eq!(payload, r#"{"effect":"once"}"#);

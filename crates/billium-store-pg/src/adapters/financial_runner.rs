@@ -1,12 +1,13 @@
 use billium_core::{PrefixedUlid, ProblemCode};
 use billium_platform::{
-    CommandReceipt, FinancialCommand, FinancialOperation, FinancialTransaction, OutboxEvent,
-    run_admitted, valid_reference,
+    CommandReceipt, FinancialCommand, FinancialOperation, FinancialTransaction, ModuleManifest,
+    ModuleState, OperationClass, OutboxEvent, run_admitted, valid_reference,
 };
 use billium_ports::{CommandBus, PortFuture};
 use sqlx::Row;
 
 use super::{
+    module_lifecycle::module_barrier,
     publication::{checked_destinations, enqueue},
     query::problem,
     receipt::{claim, complete, unavailable},
@@ -60,11 +61,11 @@ impl<H: FinancialOperation<TenantTx>> CommandBus<FinancialCommand> for PgFinanci
                 tx.commit().await.map_err(problem)?;
                 return Ok(replay);
             }
-            let epoch = admit(&mut tx, ctx, H::MODULES).await?;
+            let epoch = admit(&mut tx, ctx, H::MODULES, H::CLASS).await?;
 
             tx.event_destinations.clone_from(&self.event_destinations);
             let result = run_admitted(&mut tx, &self.handler, &command).await?;
-            complete(&mut tx, &command, &result, epoch).await?;
+            complete(&mut tx, &command, &result, Some(epoch)).await?;
             tx.commit().await.map_err(problem)?;
             Ok(CommandReceipt {
                 id: command.id().clone(),
@@ -79,7 +80,9 @@ pub(super) async fn admit(
     tx: &mut TenantTx,
     ctx: &FinancialContext,
     modules: &[&str],
+    class: OperationClass,
 ) -> Result<i64, ProblemCode> {
+    module_barrier(tx, false).await?;
     let token = ctx.session.as_ref();
     let current = sqlx::query(
         "SELECT epoch, state, activation_certificate_ref, external_owner_session_ref,
@@ -131,10 +134,16 @@ pub(super) async fn admit(
         return Err(ProblemCode::InstallationQuarantined);
     }
 
-    let states = sqlx::query_scalar::<_, String>(
-        "SELECT state FROM billium_module_state WHERE module_id = ANY($1) ORDER BY module_id FOR SHARE")
+    let states = sqlx::query_as::<_, (String, String)>(
+        "SELECT module_id,state FROM billium_module_state WHERE module_id = ANY($1) ORDER BY module_id FOR SHARE")
         .bind(modules).fetch_all(tx.conn()).await.map_err(unavailable)?;
-    if states.len() != modules.len() || states.iter().any(|state| state != "accepting") {
+    let manifest = ModuleManifest::packaged()?;
+    if states.len() != modules.len()
+        || states.iter().any(|(module, state)| {
+            ModuleState::from_stored(state)
+                .is_none_or(|state| !manifest.admits(module, state, class))
+        })
+    {
         return Err(ProblemCode::ModuleUnavailable);
     }
     Ok(epoch)

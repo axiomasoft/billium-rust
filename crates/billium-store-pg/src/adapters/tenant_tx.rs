@@ -33,13 +33,32 @@ impl PgStore {
             .pool
             .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ")
             .await?;
-        self.bind_scope(tx, scope, "").await
+        self.bind_scope(tx, scope, "", "").await
     }
 
     pub(super) async fn begin_observation(
         &self,
         scope: &TenantScope,
         observation: &str,
+        write: bool,
+    ) -> Result<TenantTx, StoreError> {
+        self.begin_scoped(scope, observation, "", write).await
+    }
+
+    pub(super) async fn begin_routing(
+        &self,
+        scope: &TenantScope,
+        namespace: &str,
+        write: bool,
+    ) -> Result<TenantTx, StoreError> {
+        self.begin_scoped(scope, "", namespace, write).await
+    }
+
+    async fn begin_scoped(
+        &self,
+        scope: &TenantScope,
+        observation: &str,
+        namespace: &str,
         write: bool,
     ) -> Result<TenantTx, StoreError> {
         let tx = if write {
@@ -51,7 +70,7 @@ impl PgStore {
                 .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ READ ONLY")
                 .await?
         };
-        self.bind_scope(tx, scope, observation).await
+        self.bind_scope(tx, scope, observation, namespace).await
     }
 
     async fn bind_scope(
@@ -59,6 +78,7 @@ impl PgStore {
         mut tx: Transaction<'static, Postgres>,
         scope: &TenantScope,
         observation: &str,
+        namespace: &str,
     ) -> Result<TenantTx, StoreError> {
         // First statement after BEGIN. Every setting is transaction-local, including
         // the search path. Put pg_temp last so temp relations cannot shadow our schema.
@@ -73,6 +93,7 @@ impl PgStore {
                     pg_catalog.set_config('billium.seller_ref', $3, true),
                     pg_catalog.set_config('billium.environment', $4, true),
                     pg_catalog.set_config('billium.observation_scope', $6, true),
+                    pg_catalog.set_config('billium.intent_owner_namespace', $7, true),
                     pg_catalog.set_config('search_path', 'pg_catalog,' || pg_catalog.quote_ident($5) || ',pg_temp', true)
                FROM pg_catalog.pg_roles WHERE rolname = current_user",
         )
@@ -82,6 +103,7 @@ impl PgStore {
         .bind(&scope.environment)
         .bind(&self.schema.0)
         .bind(observation)
+        .bind(namespace)
         .fetch_one(&mut *tx)
         .await?;
         if settings.try_get::<i32, _>(0)? != 19 {

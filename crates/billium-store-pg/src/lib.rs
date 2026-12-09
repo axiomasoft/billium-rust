@@ -14,3 +14,9 @@ pub use adapters::{
 pub use application::CommandLeaseEpoch;
 pub use domain::{AdoptedSession, FinancialContext, TenantScope};
 pub use ports::SemanticQuery;
+
+pub use adapters::{
+    CurrentRoute, LookupIntent, ModuleOperator, ModuleTransition, PgAuthorityRouter,
+    PgModuleLifecycle, PreviewModule, ReadModule, RoutingChange, RoutingCommand, RoutingContext,
+    SeedIntent, TransitionModule,
+};

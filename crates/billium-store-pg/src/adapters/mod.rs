@@ -1,3 +1,10 @@
+mod authority;
+mod control_receipt;
+mod module_lifecycle;
+
+pub use authority::*;
+pub use module_lifecycle::*;
+
 mod feed;
 
 pub use feed::PgFeed;

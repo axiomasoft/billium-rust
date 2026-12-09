@@ -65,10 +65,10 @@ pub(super) async fn complete(
     tx: &mut TenantTx,
     command: &FinancialCommand,
     result: &ReceiptResult,
-    epoch: i64,
+    epoch: Option<i64>,
 ) -> Result<(), ProblemCode> {
     let (outcome, session_epoch) = match result {
-        ReceiptResult::Accepted { .. } => ("accepted", Some(epoch)),
+        ReceiptResult::Accepted { .. } => ("accepted", epoch),
         ReceiptResult::Refused(_) => ("refused", None),
     };
     let bytes = result.canonical()?;

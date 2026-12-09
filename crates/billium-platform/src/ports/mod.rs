@@ -11,6 +11,9 @@ pub trait FinancialOperation<Tx>: Send + Sync {
     const KIND: &'static str;
     /// Installed module closure required for a new financial intent.
     const MODULES: &'static [&'static str];
+    /// Admission class after replay. Refund handlers also verify original ownership,
+    /// refund capacity and current rights in their transaction.
+    const CLASS: crate::OperationClass = crate::OperationClass::NewIntent;
 
     /// Apply domain state inside the runner's savepoint. No external effects.
     fn apply(
@@ -94,3 +97,6 @@ pub trait EventPublisher: Send + Sync {
         delivery: &crate::Delivery,
     ) -> impl Future<Output = Result<(), ProblemCode>> + Send;
 }
+
+mod module_lifecycle;
+pub use module_lifecycle::{ModuleStatus, ModuleTransitionEvidence};

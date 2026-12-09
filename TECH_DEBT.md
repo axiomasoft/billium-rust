@@ -35,6 +35,9 @@
 - [PASS-2] P1.3b §6b.3 — `crates/billium-store-pg/src/adapters/feed/bootstrap.rs:28`, `crates/billium-store-pg/src/adapters/feed/read.rs:26`. На PG 19 воспроизвести истечение lease, подмену selectionDigest, пропуск чужого scope при чтении lease, недоступный SnapshotSource, гонку prune/bootstrap, поздний commit меньшего xid и рестарт читателя с сохранённым курсором. Проверить replay-only после prune, повтор bootstrap после перезапуска и сохранность полного хвоста. Приложить результаты по каждому сценарию.
 - [PASS-2] P1.3b §6b.4 — `plan/phases/phase-01-platform/P1.3-outbox-feed.md:91`. Независимый ревьюер cp1 повторяет scoped gate с базой `8c643c9` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 
+- [PASS-2] P1.4 §6.3 — `crates/billium-store-pg/src/adapters/authority.rs:236`, `crates/billium-store-pg/src/adapters/module_lifecycle.rs:155`. Проверить на PG 19 устаревшие epoch/generation, отсутствующие и неполные свидетельства, failed seed, recovery/retire с каскадом и блокерами, конкурентный reserve/retry по обе стороны cutover и после restart, изоляцию tenant/seller/environment/namespace под FORCE RLS. Сверить итоговые привязки, journal, квитанции и публикации.
+- [PASS-2] P1.4 §6.4 — `plan/phases/phase-01-platform/P1.4-module-authority.md:69`. Независимый ревьюер cp1 повторяет scoped gate с базой `0baecee` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.

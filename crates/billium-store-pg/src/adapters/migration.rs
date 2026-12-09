@@ -43,6 +43,11 @@ pub async fn migrate_platform(
             "feed subscriptions",
             include_str!("../../../../migrations/platform/0005_feed_subscriptions.sql"),
         ),
+        (
+            6,
+            "module authority",
+            include_str!("../../../../migrations/platform/0006_module_authority.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

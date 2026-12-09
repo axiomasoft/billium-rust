@@ -160,7 +160,13 @@ impl<H: CustodyHandler<TenantTx>> CommandBus<InboxCommand> for PgInbox<H> {
             if !modules.contains(&"platform") {
                 modules.push("platform");
             }
-            let epoch = admit(&mut tx, &ctx.financial, &modules).await?;
+            let epoch = admit(
+                &mut tx,
+                &ctx.financial,
+                &modules,
+                billium_platform::OperationClass::ObservedFactRecording,
+            )
+            .await?;
             let bytes: &str = row.try_get("payload").map_err(unavailable)?;
             let input = open(ctx, bytes)?;
             let command = FinancialCommand::new(
@@ -187,7 +193,7 @@ impl<H: CustodyHandler<TenantTx>> CommandBus<InboxCommand> for PgInbox<H> {
                         class: "ledger.observation_custody.v1".into(),
                         body: JsonObject::parse(body.to_string().as_bytes())?,
                     };
-                    complete(&mut tx, &command, &result, epoch).await?;
+                    complete(&mut tx, &command, &result, Some(epoch)).await?;
                     ("applied", Some(reference), None)
                 }
                 InboxEffect::Applied(_) => return Err(ProblemCode::ValidationInvalid.into()),

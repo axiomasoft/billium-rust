@@ -64,3 +64,12 @@ pub struct CommandReceipt {
     /// Original result document.
     pub result: ReceiptResult,
 }
+
+mod module_lifecycle;
+mod module_manifest;
+
+pub use module_lifecycle::*;
+pub use module_manifest::*;
+
+mod authority;
+pub use authority::{ExecutionRoute, IntentBinding};

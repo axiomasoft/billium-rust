@@ -23,3 +23,12 @@ pub use domain::{
     FeedEvent, FeedFilter, FeedPage, FeedPosition, FeedRef, FeedScope, FeedSelection,
 };
 pub use ports::{AcknowledgeBootstrap, BootstrapFeed, FeedSnapshotSource, OpenFeed, ReadFeed};
+
+pub use domain::{
+    BlockerCode, InstallationConfig, ModuleFinding, ModuleManifest, ModulePreview, ModuleState,
+    OperationClass, SchemaCheckpoint, TransitionFacts,
+};
+
+pub use domain::{ExecutionRoute, IntentBinding};
+
+pub use ports::{ModuleStatus, ModuleTransitionEvidence};

@@ -8,6 +8,11 @@ use billium_core::{ProblemCode, scan_json_strict};
 use serde::{Serialize, de::DeserializeOwned};
 
 impl JsonObject {
+    /// Convert a typed object through the shared strict JSON codec.
+    pub fn encode(value: &impl Serialize) -> Result<Self, ProblemCode> {
+        Self::parse(&serde_json::to_vec(value).map_err(|_| ProblemCode::ValidationInvalid)?)
+    }
+
     /// Preserve empty objects, lists and numeric member names in receipts and events.
     pub fn parse(bytes: &[u8]) -> Result<Self, ProblemCode> {
         scan_json_strict(bytes)
