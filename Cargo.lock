@@ -193,6 +193,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-rating"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "billium-platform",
+ "serde",
+]
+
+[[package]]
 name = "billium-server"
 version = "0.1.0"
 dependencies = [
@@ -221,6 +230,7 @@ dependencies = [
  "billium-ledger",
  "billium-platform",
  "billium-ports",
+ "billium-rating",
  "billium-testkit",
  "billium-usage",
  "billium-wire",

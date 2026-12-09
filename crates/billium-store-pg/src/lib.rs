@@ -29,3 +29,5 @@ pub struct CheckLedgerAdmission;
 
 /// Payment status, including authenticated source evidence, at one PG snapshot.
 pub struct ReadLedgerPayment(pub String);
+
+pub use adapters::PgPricing;

@@ -1,0 +1,242 @@
+//! PHP pricing vectors through the production pricing command and semantic queries.
+mod support;
+
+use billium_core::{CurrencyCode, DecimalId, Money, PrefixedUlid, ProblemCode, RoundingMode};
+use billium_ports::{CommandBus, SemanticQuery};
+use billium_rating::{
+    Commitment, CommitmentBasis, CommitmentScope, IncrementMode, PriceKey, PriceTerms,
+    PriceVersion, PricingInput, PublishPrice, QuantityRules, QuotePrice, ReadPrice,
+    StrategyRegistry, Tier,
+};
+use billium_store_pg::{PgPricing, TenantScope};
+use billium_testkit::TestPg19;
+use std::{
+    error::Error,
+    time::{Duration, Instant},
+};
+
+fn version(terms: PriceTerms) -> Result<PriceVersion, Box<dyn Error>> {
+    Ok(PriceVersion {
+        seller_ref: "seller-1".into(),
+        key: PriceKey {
+            price_ref: "api-calls".into(),
+            version: DecimalId::new(1)?,
+        },
+        strategy_version: 1,
+        currency: CurrencyCode::parse("USD")?,
+        currency_exponent: 2,
+        exponent_version: "ISO4217-2026-10".into(),
+        unit: "call".into(),
+        quantity_rules: QuantityRules {
+            scale: 3,
+            conversion_numerator: DecimalId::new(1)?,
+            conversion_denominator: DecimalId::new(1)?,
+            billing_increment: "1".parse()?,
+            increment_mode: IncrementMode::None,
+        },
+        terms,
+        rounding_mode: RoundingMode::HalfUp,
+        rounding_policy_version: "v1".into(),
+        commitment: None,
+    })
+}
+
+fn publish(number: u64, price: &PriceVersion) -> Result<PublishPrice, Box<dyn Error>> {
+    Ok(PublishPrice {
+        id: PrefixedUlid::from_parts("cmd", 0, 0, number)?,
+        received_at: "2026-10-17T10:00:05Z".parse()?,
+        price: price.clone(),
+    })
+}
+
+#[tokio::test]
+async fn published_tiers_match_php_at_the_boundary() -> Result<(), Box<dyn Error>> {
+    let fixture = support::Fixture::install(TestPg19::shared()?).await?;
+    let (_, store) = fixture.connect().await?;
+    let scope = TenantScope::new(support::TENANT, "pricing-installation", "seller-1", "test")?;
+    let mut setup = store.begin_write(&scope).await?;
+    sqlx::query(
+        "INSERT INTO billium_module_state (id,tenant_id,installation_ref,module_id,state,config_revision,schema_version,generation)
+         VALUES ('mod_01J00000000000000000000000',current_setting('billium.tenant_id'),current_setting('billium.installation_ref'),'platform','accepting',1,1,1),
+                ('mod_01J00000000000000000000001',current_setting('billium.tenant_id'),current_setting('billium.installation_ref'),'rating','accepting',1,2,1)",
+    )
+    .execute(setup.conn()).await?;
+    setup.commit().await?;
+
+    let start = Instant::now();
+    let pricing = PgPricing::new(store.clone()).with_event_destinations(vec!["billing".into()])?;
+    // PHP a3910f4 fixtures/vectors/rating/strategies/tier-boundaries.json.
+    let tiers = vec![
+        Tier {
+            lower: "0".parse()?,
+            upper: Some("100".parse()?),
+            unit_price: "1".parse()?,
+            flat_fee: "0".parse()?,
+        },
+        Tier {
+            lower: "100".parse()?,
+            upper: None,
+            unit_price: "0.8".parse()?,
+            flat_fee: "0".parse()?,
+        },
+    ];
+    let graduated = version(PriceTerms::TieredGraduated {
+        tiers: tiers.clone(),
+    })?;
+    let mut volume = version(PriceTerms::TieredVolume { tiers })?;
+    volume.key.version = DecimalId::new(2)?;
+    let first = pricing
+        .dispatch(&scope, "graduated", publish(1, &graduated)?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(!first.replayed);
+    let replay = pricing
+        .dispatch(&scope, "graduated", publish(2, &graduated)?)
+        .await
+        .map_err(|p| p.title)?;
+    assert!(replay.replayed);
+    assert_eq!(replay.id, first.id);
+    assert_eq!(replay.result, first.result);
+    pricing
+        .dispatch(&scope, "graduated-again", publish(3, &graduated)?)
+        .await
+        .map_err(|p| p.title)?;
+    let mut changed = volume.clone();
+    changed.key = graduated.key.clone();
+    assert_eq!(
+        pricing
+            .dispatch(&scope, "conflict", publish(4, &changed)?)
+            .await
+            .err(),
+        Some(ProblemCode::IdempotencyConflict.into())
+    );
+    pricing
+        .dispatch(&scope, "volume", publish(5, &volume)?)
+        .await
+        .map_err(|p| p.title)?;
+
+    for (price, quantity, raw, minor) in [
+        (&graduated, "0", "0", 0),
+        (&graduated, "100", "100.000", 10_000),
+        (&graduated, "150", "140.0000", 14_000),
+        (&volume, "100", "80.0000", 8_000),
+        (&volume, "150", "120.0000", 12_000),
+    ] {
+        let quote = pricing
+            .execute(
+                &scope,
+                QuotePrice {
+                    key: price.key.clone(),
+                    input: PricingInput {
+                        quantity: Some(quantity.parse()?),
+                        commitment_basis: None,
+                    },
+                },
+            )
+            .await
+            .map_err(|p| p.title)?
+            .ok_or("missing published price")?;
+        assert_eq!(quote.raw_amount.to_string(), raw);
+        assert_eq!(quote.subtotal, Money::new(minor, price.currency));
+    }
+
+    let another_seller =
+        TenantScope::new(support::TENANT, "pricing-installation", "seller-2", "test")?;
+    assert!(
+        pricing
+            .execute(
+                &another_seller,
+                ReadPrice {
+                    key: graduated.key.clone()
+                }
+            )
+            .await
+            .map_err(|p| p.title)?
+            .is_none()
+    );
+    let mut read = store.begin_read(&scope).await?;
+    let counts: (i64, i64, i64, i64) = sqlx::query_as(
+        "SELECT (SELECT count(*) FROM billium_rating_price_version),
+                (SELECT count(*) FROM billium_idempotency_receipt WHERE command_kind='rating.price_version.publish.v1'),
+                (SELECT count(*) FROM billium_outbox_event WHERE type='rating.price_version.published.v1'),
+                (SELECT count(*) FROM billium_outbox_delivery WHERE destination_ref='billing')",
+    )
+    .fetch_one(read.conn())
+    .await?;
+    read.commit().await?;
+    assert_eq!(counts, (2, 3, 2, 2));
+    assert!(start.elapsed() < Duration::from_secs(5));
+    Ok(())
+}
+
+#[test]
+fn fixed_per_unit_conversion_and_period_commitment_match_php() -> Result<(), Box<dyn Error>> {
+    // PHP a3910f4 PricingStrategyTest.
+    let fixed = version(PriceTerms::Fixed {
+        amount: "49.00".parse()?,
+    })?;
+    let mut input = PricingInput {
+        quantity: None,
+        commitment_basis: None,
+    };
+    assert_eq!(
+        StrategyRegistry::quote(&fixed, &input)?.subtotal.minor,
+        4_900
+    );
+
+    let mut unit = version(PriceTerms::PerUnit {
+        unit_price: "0.0125".parse()?,
+    })?;
+    input.quantity = Some("1234.5".parse()?);
+    let quote = StrategyRegistry::quote(&unit, &input)?;
+    assert_eq!(quote.raw_amount.to_string(), "15.4312500");
+    assert_eq!(quote.subtotal.minor, 1_543);
+
+    unit.strategy_version = 2;
+    unit.quantity_rules.scale = 1;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(3)?;
+    assert_eq!(
+        StrategyRegistry::validate(&unit),
+        Err(ProblemCode::ValidationInvalid)
+    );
+    unit.quantity_rules.conversion_numerator = DecimalId::new(3)?;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(2)?;
+    unit.terms = PriceTerms::PerUnit {
+        unit_price: "1".parse()?,
+    };
+    input.quantity = Some("2".parse()?);
+    assert_eq!(StrategyRegistry::quote(&unit, &input)?.subtotal.minor, 300);
+
+    unit.quantity_rules.conversion_numerator = DecimalId::new(1)?;
+    unit.quantity_rules.conversion_denominator = DecimalId::new(1)?;
+    let scope = CommitmentScope {
+        billing_account_ref: "customer".into(),
+        component_ref: "api".into(),
+        period_ref: "p1".into(),
+    };
+    unit.commitment = Some(Commitment {
+        scope: scope.clone(),
+        minimum: Some(Money::new(20_000, unit.currency)),
+        maximum: Some(Money::new(50_000, unit.currency)),
+    });
+    for (quantity, already, expected) in [
+        ("140", 0, 20_000),
+        ("600", 0, 50_000),
+        ("40", 15_000, 5_000),
+        ("140", 15_000, 14_000),
+        ("10", 60_000, 0),
+    ] {
+        input.quantity = Some(quantity.parse()?);
+        input.commitment_basis = Some(CommitmentBasis {
+            seller_ref: unit.seller_ref.clone(),
+            scope: scope.clone(),
+            already_billed_net: Money::new(already, unit.currency),
+            basis_digest: "frozen".into(),
+        });
+        assert_eq!(
+            StrategyRegistry::quote(&unit, &input)?.subtotal.minor,
+            expected
+        );
+    }
+    Ok(())
+}

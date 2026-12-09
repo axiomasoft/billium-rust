@@ -78,6 +78,11 @@ pub async fn migrate_platform(
             "usage aggregates",
             include_str!("../../../../migrations/usage/0011_usage_aggregates.sql"),
         ),
+        (
+            13,
+            "rating price versions",
+            include_str!("../../../../migrations/rating/0013_price_versions.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

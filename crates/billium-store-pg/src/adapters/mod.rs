@@ -102,3 +102,6 @@ mod tests {
 
 mod usage;
 pub use usage::{PgUsage, UsageContext};
+
+mod pricing;
+pub use pricing::PgPricing;
