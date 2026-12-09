@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Sourced by card-gate.sh and merge-slice.sh after argument checks.
+# Sourced by card-gate.sh. merge-slice.sh takes this same lock exclusively for pruning.
 # Keeps a shared flock on the common CARGO_TARGET_DIR until the process exits
 # so parallel worktrees never collide with post-merge artifact pruning.
 if [[ -n "${CARGO_TARGET_DIR:-}${BILLIUM_SUPERVISOR_STATE_DIR:-}${BILLIUM_BUILD_LOCK:-}" ]]; then

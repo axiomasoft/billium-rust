@@ -1,0 +1,15 @@
+[package]
+name = "billium-ci"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+proc-macro2.workspace = true
+syn.workspace = true
+toml_edit.workspace = true
+walkdir.workspace = true
