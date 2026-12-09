@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Usage: tools/bin/card-gate.sh -p PACKAGE [-p PACKAGE ...] [--base REF] [--max-added-loc N]
+# Usage: tools/bin/card-gate.sh -p PACKAGE [-p PACKAGE ...] [--base REF] [--max-added-loc N] [--fast]
 set -euo pipefail
 
 cd "$(dirname "${BASH_SOURCE[0]}")/../.."
@@ -7,11 +7,13 @@ PKGS=()
 BASE_REF=HEAD
 MAX_ADDED_LOC=1800
 MAX_FILE_LOC=480
+FAST_MODE=0
 usage() { sed -n '2p' tools/bin/card-gate.sh >&2; }
 
 while (( $# )); do
   case "$1" in
     -h|--help) usage; exit 0 ;;
+    --fast) FAST_MODE=1; shift ;;
     -p|--base|--max-added-loc)
       [[ $# -ge 2 && -n "$2" && "$2" != -* ]] || { usage; exit 2; }
       case "$1" in
@@ -64,10 +66,17 @@ if command -v jscpd >/dev/null 2>&1; then
   jscpd --changed --fail-on-new-clones 0 -r ai .
 fi
 cargo fmt --all -- --check
-cargo clippy --locked "${PKGS[@]}" --all-targets -- -D warnings
-cargo run --locked --quiet -p billium-ci -- lint --stdin0 < "$scratch/changed"
-python3 tools/bin/check-contract-reference.py
-cargo test --locked "${PKGS[@]}"
+if (( FAST_MODE )); then
+  cargo check --locked "${PKGS[@]}" --all-targets
+  cargo run --locked --quiet -p billium-ci -- lint --stdin0 < "$scratch/changed"
+  python3 tools/bin/check-contract-reference.py
+  cargo test --locked "${PKGS[@]}" --lib
+else
+  cargo clippy --locked "${PKGS[@]}" --all-targets -- -D warnings
+  cargo run --locked --quiet -p billium-ci -- lint --stdin0 < "$scratch/changed"
+  python3 tools/bin/check-contract-reference.py
+  cargo test --locked "${PKGS[@]}"
+fi
 
 # Include removed or renamed bridge paths when deciding whether PHP checks apply.
 bridge=bridges/billium-laravel

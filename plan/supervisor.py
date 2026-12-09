@@ -81,13 +81,14 @@ def load_cards() -> dict[str, dict]:
             unit_id = tid if s_tok == tid else f"{tid}{s_tok}"
             slice_id = None if s_tok == tid else s_tok
             model = "gpt-6.2-astra" if unit_id in ASTRA_UNITS else "gpt-6.2-sol"
+            effort = "high" if model == "gpt-6.2-astra" else "medium"
             slices.append(
                 {
                     "unit": unit_id,
                     "slice": slice_id,
                     "pattern": pattern,
                     "model": model,
-                    "effort": "high",
+                    "effort": effort,
                     "max_added_loc": int(max_loc),
                     "scope": [x.strip() for x in scope.split(",") if x.strip()],
                     "gate_cmd": gate_cmd.strip(),
@@ -305,12 +306,12 @@ def cmd_exec_prompt(unit: str, mode: str, base_override: str | None) -> int:
         f"- **Donor Repos (READ-ONLY, NEVER MODIFY):**",
         f"  - PHP/Dart Billium (`{PINNED_PHP_COMMIT[:7]}`): `{PHP_BILLIUM}`",
         f"  - AiFina 2.0 Rust Core: `{AIFINA_REPO}` (crates in `{AIFINA_REPO}/crates/aifina-rs/crates/`)",
-        f"- **Required Gate Command:** `{sl['gate_cmd']}` (`--base {base_sha}`)",
+        f"- **Required Gate Command:** `{sl['gate_cmd']}{' --fast' if mode == 'PASS-1' else ''}` (`--base {base_sha}`)",
         "",
         "## Fast-Track Execution Rules (STRICT)",
         f"1. **EXECUTION_MODE={mode}:** "
         + (
-            "Implement a REAL, compiling, L0-compliant working slice covering `§6-PASS1` (real types, ports, PG 19 DDL + Paired FORCE RLS, real production wiring, fast `< 5s` smoke/unit tests). Park heavy PG 19 restart/concurrency torture matrices and `§6-PASS2` edge cases into `TECH_DEBT.md` with tag `[PASS-2]` (`<UNIT>`, `file:line`, scope) — they will be hardened at the end."
+            "Implement a REAL, compiling, L0-compliant working slice covering `§6-PASS1` (real types, ports, PG 19 DDL + Paired FORCE RLS, real production wiring, fast `< 5s` smoke/unit tests). Park heavy PG 19 restart/concurrency torture matrices and `§6-PASS2` edge cases into `TECH_DEBT.md` with tag `[PASS-2]` (`<UNIT>`, `file:line`, scope) — they will be hardened at the end. **Speed Discipline:** batch all file writes before compiling; avoid repeated `cargo` loops (aim for <= 3 cargo runs total: 1× `cargo check`, 1× targeted `--test <new_smoke>` for this slice only, 1× `card-gate.sh ... --fast`); do NOT regenerate `architecture/generated/ast-facts.json` per-slice (refreshed at checkpoints)."
             if mode == "PASS-1"
             else "Implement FULL `§6` (`§6-PASS1` + `§6-PASS2`), close `[PASS-2]` entries for this unit in `TECH_DEBT.md`, and run complete PG 19 / golden vector suites."
         ),
