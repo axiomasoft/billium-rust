@@ -44,7 +44,7 @@
 | P7.1a | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [DONE] | [PASS-1: CORE] | `6abd948eeea3` |
 | P7.1b | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [DONE] | [PASS-1: CORE] | `d8b4d716eb1b` |
 | P7.2a | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [DONE] | [PASS-1: CORE] | `3b81f19970b2` |
-| P7.2b | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
+| P7.2b | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [DONE] | [PASS-1: CORE] | `420732bdc9fe` |
 | P7.3 | [P7.3 Сборка профилей и эксплуатация](plan/phases/phase-07-delivery/P7.3-operations.md) | GA | [DONE] | [PASS-1: CORE] | `000fac576766` |
 | P8.1a | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [DONE] | [PASS-1: CORE] | `f8510209630d` |
 | P8.1b | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [DONE] | [PASS-1: CORE] | `af8d80c78320` |
