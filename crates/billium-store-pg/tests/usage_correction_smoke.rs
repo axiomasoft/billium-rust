@@ -51,7 +51,8 @@ const NOW: &str = "2026-11-15T00:00:00Z";
 
 #[path = "support/usage_host.rs"]
 mod usage_host;
-use usage_host::{Host, submission};
+use correction_period::submission;
+use usage_host::Host;
 
 fn command<C>(n: u64, input: C) -> Result<ScheduleCommand<C>, Box<dyn Error>> {
     Ok(ScheduleCommand {
