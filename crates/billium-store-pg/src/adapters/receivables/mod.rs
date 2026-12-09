@@ -1,0 +1,190 @@
+mod invoice;
+mod queries;
+
+use std::{future::Future, marker::PhantomData};
+
+use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
+use billium_ledger::RecordObligation;
+use billium_platform::{
+    AppliedCommand, BusinessRefusal, FinancialCommand, FinancialOperation, JsonObject, OutboxEvent,
+    ReceiptResult,
+};
+use serde::de::DeserializeOwned;
+use serde_json::json;
+
+use super::receipt::unavailable;
+use crate::TenantTx;
+
+/// Installed operation for `PgFinancialRunner`, parameterized by RecordObligation,
+/// CreateInvoice or IssueInvoice. Bind the host's clock instant for this dispatch.
+pub struct ReceivableHandler<C> {
+    at: UtcTimestamp,
+    command: PhantomData<fn() -> C>,
+}
+
+impl<C> ReceivableHandler<C> {
+    /// Use the same observed instant for issue, publication and source evidence.
+    pub fn new(at: UtcTimestamp) -> Self {
+        Self {
+            at,
+            command: PhantomData,
+        }
+    }
+}
+
+trait Mutation: DeserializeOwned + Send + Sync {
+    const KIND: &'static str;
+    fn business_ref(&self) -> Result<String, ProblemCode>;
+    fn write(
+        &self,
+        tx: &mut TenantTx,
+        cmd: &FinancialCommand,
+        business_ref: &str,
+        at: UtcTimestamp,
+    ) -> impl Future<Output = Result<AppliedCommand, ProblemCode>> + Send;
+}
+
+impl<C: Mutation> FinancialOperation<TenantTx> for ReceivableHandler<C> {
+    const KIND: &'static str = C::KIND;
+    const MODULES: &'static [&'static str] = &["platform", "ledger"];
+
+    async fn apply(
+        &self,
+        tx: &mut TenantTx,
+        cmd: &FinancialCommand,
+    ) -> Result<AppliedCommand, BusinessRefusal> {
+        let input: C = cmd.input().decode()?;
+        let reference = input.business_ref()?;
+        // Reserve the immutable business identity even across different command keys.
+        // On refusal the runner rolls this reservation back with the financial body.
+        let inserted = sqlx::query(
+            "INSERT INTO billium_ledger_origin (id, receipt_ref) VALUES ($1,$2)
+            ON CONFLICT (tenant_id,installation_ref,seller_ref,environment,receipt_ref) DO NOTHING",
+        )
+        .bind(cmd.id().as_str())
+        .bind(&reference)
+        .execute(tx.conn())
+        .await
+        .map_err(unavailable)?;
+        if inserted.rows_affected() == 0 {
+            let (digest, result): (String, String) = sqlx::query_as(
+                "SELECT r.digest,r.result FROM billium_ledger_origin b JOIN billium_idempotency_receipt r ON r.id=b.id
+                 WHERE b.receipt_ref=$1 AND r.outcome='accepted'")
+                .bind(&reference).fetch_one(tx.conn()).await.map_err(unavailable)?;
+            if digest != cmd.digest() {
+                return Err(ProblemCode::IdempotencyConflict.into());
+            }
+            let ReceiptResult::Accepted { class, body } =
+                ReceiptResult::from_stored(result.as_bytes())?
+            else {
+                return Err(ProblemCode::LookupUnavailable.into());
+            };
+            return Ok(AppliedCommand {
+                class,
+                body,
+                events: vec![],
+            });
+        }
+        Ok(input.write(tx, cmd, &reference, self.at).await?)
+    }
+
+    async fn project(
+        &self,
+        tx: &mut TenantTx,
+        cmd: &FinancialCommand,
+        applied: &AppliedCommand,
+    ) -> Result<(), ProblemCode> {
+        for event in applied
+            .events
+            .iter()
+            .filter(|e| e.topic == "invoice.issued.v1")
+        {
+            sqlx::query(
+                "INSERT INTO billium_invoice_issue_source (id,receipt_id,occurred_at,body)
+                VALUES ($1,$2,$3::text::timestamptz,$4)",
+            )
+            .bind(related_id(cmd, "fct")?.as_str())
+            .bind(cmd.id().as_str())
+            .bind(event.occurred_at.to_string())
+            .bind(event.payload.canonical()?)
+            .execute(tx.conn())
+            .await
+            .map_err(unavailable)?;
+        }
+        Ok(())
+    }
+}
+
+fn related_id(cmd: &FinancialCommand, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {
+    PrefixedUlid::parse(&cmd.id().as_str().replacen("cmd", prefix, 1))
+        .map_err(|_| ProblemCode::ValidationInvalid)
+}
+
+fn event(
+    cmd: &FinancialCommand,
+    topic: &str,
+    at: UtcTimestamp,
+    payload: serde_json::Value,
+) -> Result<OutboxEvent, ProblemCode> {
+    Ok(OutboxEvent {
+        id: related_id(cmd, "evt")?,
+        topic: topic.into(),
+        occurred_at: at,
+        payload: JsonObject::encode(&payload)?,
+    })
+}
+
+fn write_error(error: sqlx::Error) -> ProblemCode {
+    match error.as_database_error().and_then(|e| e.code()).as_deref() {
+        Some("23505") => ProblemCode::IdempotencyConflict,
+        Some("23514") => ProblemCode::ValidationInvalid,
+        _ => unavailable(error),
+    }
+}
+
+impl Mutation for RecordObligation {
+    const KIND: &'static str = "ledger.obligation";
+    fn business_ref(&self) -> Result<String, ProblemCode> {
+        self.validate()?;
+        Ok(format!("obligation:{}", self.basis_ref))
+    }
+    async fn write(
+        &self,
+        tx: &mut TenantTx,
+        cmd: &FinancialCommand,
+        reference: &str,
+        at: UtcTimestamp,
+    ) -> Result<AppliedCommand, ProblemCode> {
+        let policy = self.due_policy.as_ref();
+        let evidence = policy
+            .map(JsonObject::encode)
+            .transpose()?
+            .map(|p| p.canonical())
+            .transpose()?;
+        sqlx::query("INSERT INTO billium_obligation (id, billing_account_ref, obligation_ref, basis_ref,
+            customer_ref, component_ref, terms_digest, price_version_ref, tax_snapshot_ref, currency, amount_due_minor,
+            due_policy, due_at, collection_eligible_at)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14::text::timestamptz)")
+            .bind(related_id(cmd,"obl")?.as_str()).bind(&self.billing_account_ref)
+            .bind(&self.obligation_ref).bind(&self.basis_ref).bind(&self.customer_ref).bind(&self.component_ref)
+            .bind(&self.terms_digest).bind(&self.price_version_ref).bind(&self.tax_snapshot_ref)
+            .bind(self.money.currency.as_str()).bind(self.money.minor).bind(evidence)
+            .bind(policy.and_then(|p| p.due_at).map(|t| t.to_string()))
+            .bind(policy.and_then(|p| p.collection_eligible_at).map(|t| t.to_string()))
+            .execute(tx.conn()).await.map_err(write_error)?;
+        Ok(AppliedCommand {
+            class: Self::KIND.into(),
+            body: JsonObject::encode(
+                &json!({"receipt_ref":reference, "obligation_ref":self.obligation_ref, "revision":1}),
+            )?,
+            events: vec![event(
+                cmd,
+                "obligation.created.v1",
+                at,
+                json!({"obligation_ref":self.obligation_ref,
+                "billing_account_ref":self.billing_account_ref,"amount_minor":self.money.minor.to_string(),
+                "currency":self.money.currency,"revision":1}),
+            )?],
+        })
+    }
+}

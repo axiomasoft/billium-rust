@@ -48,6 +48,11 @@ pub async fn migrate_platform(
             "module authority",
             include_str!("../../../../migrations/platform/0006_module_authority.sql"),
         ),
+        (
+            7,
+            "ledger receivables",
+            include_str!("../../../../migrations/ledger/0007_receivables.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

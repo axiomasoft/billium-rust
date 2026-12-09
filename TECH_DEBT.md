@@ -38,6 +38,9 @@
 - [PASS-2] P1.4 §6.3 — `crates/billium-store-pg/src/adapters/authority.rs:236`, `crates/billium-store-pg/src/adapters/module_lifecycle.rs:155`. Проверить на PG 19 устаревшие epoch/generation, отсутствующие и неполные свидетельства, failed seed, recovery/retire с каскадом и блокерами, конкурентный reserve/retry по обе стороны cutover и после restart, изоляцию tenant/seller/environment/namespace под FORCE RLS. Сверить итоговые привязки, journal, квитанции и публикации.
 - [PASS-2] P1.4 §6.4 — `plan/phases/phase-01-platform/P1.4-module-authority.md:69`. Независимый ревьюер cp1 повторяет scoped gate с базой `0baecee` на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 
+- [PASS-2] P2.1a §6a.3 — `plan/phases/phase-02-ledger/P2.1-receivables.md:80`. На PG 19 сверить с PHP результаты конкурентного выпуска на пересекающихся строках, смешения валют и stale revision, изоляцию под FORCE RLS и восстановление до/после commit. Проверить отсутствие частичного долга, повторной публикации и потери исходной квитанции.
+- [PASS-2] P2.1a §6a.4 — `plan/phases/phase-02-ledger/P2.1-receivables.md:81`. Независимый ревьюер cp2 повторяет §5a с базой `e8c8da1` на том же SHA и прикладывает SHA, команду и результат к карточке.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.

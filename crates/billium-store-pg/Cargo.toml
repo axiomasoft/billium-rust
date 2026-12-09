@@ -11,6 +11,7 @@ workspace = true
 [dependencies]
 serde.workspace = true
 billium-core = { path = "../billium-core" }
+billium-ledger = { path = "../billium-ledger" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
 sea-query.workspace = true

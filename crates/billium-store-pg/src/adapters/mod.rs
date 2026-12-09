@@ -1,3 +1,5 @@
+mod receivables;
+pub use receivables::ReceivableHandler;
 mod authority;
 mod control_receipt;
 mod module_lifecycle;

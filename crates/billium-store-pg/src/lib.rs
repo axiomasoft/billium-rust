@@ -8,8 +8,8 @@ mod ports;
 
 pub use adapters::{
     BackfillReceiptLookup, BillingSchema, InboxQuery, ObservationContext, OutboxWatermark, PgFeed,
-    PgFinancialRunner, PgInbox, PgRelay, PgStore, PruneEvents, ReadOutboxWatermark, RelayReport,
-    StoreError, TenantTx, migrate_platform,
+    PgFinancialRunner, PgInbox, PgRelay, PgStore, PruneEvents, ReadOutboxWatermark,
+    ReceivableHandler, RelayReport, StoreError, TenantTx, migrate_platform,
 };
 pub use application::CommandLeaseEpoch;
 pub use domain::{AdoptedSession, FinancialContext, TenantScope};
