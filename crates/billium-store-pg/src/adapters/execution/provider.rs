@@ -107,8 +107,9 @@ impl FinancialOperation<TenantTx> for Start<'_> {
                 .session
                 .as_ref()
                 .ok_or(ProblemCode::RecoveryRequired)?;
+            let lease = self.lease.as_ref().map_err(|p| *p)?;
             verify_lease(
-                self.lease.as_ref().map_err(|p| *p)?,
+                lease,
                 &root.admission.merchant,
                 &root.intent,
                 &session.owner_session_ref,
@@ -138,10 +139,10 @@ impl FinancialOperation<TenantTx> for Start<'_> {
                 },
             )?;
             let id = with_prefix(cmd.id(), "att")?;
-            sqlx::query("INSERT INTO billium_execution_attempt (id,namespace,reservation_ref,operation_ref,action,requested_minor)
-                VALUES ($1,$2,$3,$4,$5,$6)")
+            sqlx::query("INSERT INTO billium_execution_attempt (id,namespace,reservation_ref,operation_ref,action,requested_minor,started_at,request_deadline)
+                VALUES ($1,$2,$3,$4,$5,$6,$7::text::timestamptz,$8::text::timestamptz)")
                 .bind(id.as_str()).bind(namespace).bind(op.reservation_ref.as_str()).bind(&op.operation_ref)
-                .bind(action).bind(op.money.minor).execute(tx.conn()).await.map_err(unavailable)?;
+                .bind(action).bind(op.money.minor).bind(&now).bind(lease.expires_at.to_string()).execute(tx.conn()).await.map_err(unavailable)?;
             id
         };
         let attempt = PaymentAttempt {
@@ -339,8 +340,8 @@ impl CommandBus<DispatchPayment> for PgExecution {
                     .begin_read(&ctx.financial.scope)
                     .await
                     .map_err(problem)?;
-                let stored: Option<String> = sqlx::query_scalar(
-                    "SELECT outcome FROM billium_execution_attempt WHERE id=$1 AND namespace=$2",
+                let (stored, due): (Option<String>,bool) = sqlx::query_as(
+                    "SELECT outcome,retry_at IS NULL OR retry_at <= clock_timestamp() FROM billium_execution_attempt WHERE id=$1 AND namespace=$2",
                 )
                 .bind(attempt.attempt_ref.as_str())
                 .bind(&ctx.namespace)
@@ -351,6 +352,7 @@ impl CommandBus<DispatchPayment> for PgExecution {
                 match stored.as_deref() {
                     Some("confirmed") => ProviderOutcome::Confirmed,
                     Some("declined") => ProviderOutcome::Declined,
+                    None if !due => return Err(ProblemCode::RecoveryRequired.into()),
                     None => {
                         let mut tx = self
                             .store

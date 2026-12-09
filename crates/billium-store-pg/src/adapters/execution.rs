@@ -1,5 +1,8 @@
 mod callback;
+mod original_replay;
 mod provider;
+mod reconciliation;
+mod reconciliation_event;
 
 use super::{
     collection::{self, egress},
@@ -26,6 +29,7 @@ pub struct ExecutionContext {
     pub(super) financial: FinancialContext,
     pub(super) namespace: String,
     pub(super) manage: bool,
+    pub(super) replay_original: bool,
 }
 
 impl ExecutionContext {
@@ -42,7 +46,13 @@ impl ExecutionContext {
             financial,
             namespace: namespace.to_owned(),
             manage,
+            replay_original: false,
         })
+    }
+    /// Enable only for a host principal separately granted execution.replay.
+    pub fn with_original_replay_permission(mut self) -> Self {
+        self.replay_original = true;
+        self
     }
 }
 
@@ -58,6 +68,8 @@ pub struct ReadReservation {
 pub struct PgExecution {
     store: PgStore,
     collection_guard: Option<Arc<dyn CollectionConsentGuard<FinancialContext>>>,
+    absence: Option<Arc<dyn billium_execution::ProviderAbsenceVerifier<FinancialContext>>>,
+    replay: Option<Arc<dyn billium_execution::OriginalReplayAuthority<FinancialContext>>>,
     driver: Option<Arc<dyn billium_execution::PaymentDriver<FinancialContext>>>,
     writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>,
     verifier: Option<Arc<dyn billium_execution::CallbackVerifier<FinancialContext>>>,
@@ -70,10 +82,30 @@ impl PgExecution {
             store,
             writer,
             collection_guard: None,
+            absence: None,
+            replay: None,
             driver: None,
             verifier: None,
         }
     }
+    /// Bind the independently qualified provider report verifier.
+    pub fn with_absence_verifier(
+        mut self,
+        host: Arc<dyn billium_execution::ProviderAbsenceVerifier<FinancialContext>>,
+    ) -> Self {
+        self.absence = Some(host);
+        self
+    }
+
+    /// Bind separate authority to approve and consume an original request replay.
+    pub fn with_original_replay_authority(
+        mut self,
+        host: Arc<dyn billium_execution::OriginalReplayAuthority<FinancialContext>>,
+    ) -> Self {
+        self.replay = Some(host);
+        self
+    }
+
     /// Install the qualified archive reader and provider signature verifier.
     pub fn with_callback_verifier(
         mut self,

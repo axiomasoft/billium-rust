@@ -138,6 +138,11 @@ pub async fn migrate_platform(
             "dunning policy, cases and reminder work",
             include_str!("../../../../migrations/collection/0024_dunning.sql"),
         ),
+        (
+            25,
+            "original attempt reconciliation",
+            include_str!("../../../../migrations/execution/0023_reconciliation.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

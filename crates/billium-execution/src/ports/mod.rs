@@ -46,3 +46,40 @@ pub trait CallbackVerifier<Scope>: Send + Sync {
         evidence: &'a crate::ArchivedCallback,
     ) -> PortFuture<'a, crate::VerifiedCharge>;
 }
+
+/// Trusted reader of immutable provider reports. This port cannot initiate payments.
+pub trait ProviderAbsenceVerifier<Scope>: Send + Sync {
+    /// Authenticate this archived page, cursor, original provider reference, lookup
+    /// namespace and full merchant binding. Return a certificate only after independent
+    /// verification of provider absence capability and irreversible egress retirement
+    /// for the entire supplied window (including any committed replay grant).
+    fn verify_page<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        original: &'a crate::ReconciliationState,
+        archive_ref: &'a str,
+    ) -> PortFuture<'a, crate::ReconciliationPage>;
+}
+
+/// Independent host custodian of the exact first-egress bytes and provider retention window.
+pub trait OriginalReplayAuthority<Scope>: Send + Sync {
+    /// Verify operator approval, historical idempotency support, original request
+    /// identity and current writer. Bound expiry by provider retention and credentials.
+    fn authorize<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        original: &'a crate::ReconciliationState,
+        approval_ref: &'a str,
+        writer: &'a WriterLease,
+    ) -> PortFuture<'a, crate::ReplayAuthorization>;
+    /// Consume the committed grant once, rechecking expiry and writer fencing at
+    /// egress. Send only the archived bytes and original provider idempotency key.
+    fn invoke<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        grant: &'a crate::ReplayAuthorization,
+    ) -> PortFuture<'a, ()>;
+}
