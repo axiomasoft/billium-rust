@@ -1,3 +1,4 @@
+mod correction;
 mod occurrence;
 mod revision;
 
@@ -8,8 +9,9 @@ use billium_platform::{
 };
 use billium_ports::{CommandBus, PortFuture, SemanticQuery};
 use billium_schedule::{
-    Amendment, ApplyScheduleRevision, EnsureOccurrence, Occurrence, PeriodQuote, QuotePeriod,
-    ReadOccurrence, ScheduleCommand, quote,
+    Amendment, ApplyScheduleRevision, CorrectOccurrenceUsage, EnsureOccurrence, Occurrence,
+    OccurrenceCorrection, PeriodQuote, QuotePeriod, ReadOccurrence, ReadOccurrenceCorrections,
+    ScheduleCommand, quote,
 };
 use serde::Serialize;
 
@@ -94,6 +96,70 @@ impl CommandBus<ScheduleCommand<EnsureOccurrence>> for PgSchedule {
             at: command.received_at,
         };
         self.dispatch_command(ctx, key, command, handler)
+    }
+}
+
+impl CommandBus<ScheduleCommand<CorrectOccurrenceUsage>> for PgSchedule {
+    type Context = FinancialContext;
+    type Receipt = CommandReceipt;
+
+    fn dispatch<'a>(
+        &'a self,
+        ctx: &'a FinancialContext,
+        key: &'a str,
+        command: ScheduleCommand<CorrectOccurrenceUsage>,
+    ) -> PortFuture<'a, Self::Receipt> {
+        let handler = CorrectUsage {
+            scope: &ctx.scope,
+            at: command.received_at,
+        };
+        self.dispatch_command(ctx, key, command, handler)
+    }
+}
+
+struct CorrectUsage<'a> {
+    scope: &'a TenantScope,
+    at: UtcTimestamp,
+}
+
+impl FinancialOperation<TenantTx> for CorrectUsage<'_> {
+    const KIND: &'static str = "rating.correct.v1";
+    const MODULES: &'static [&'static str] = &["platform", "rating", "schedule", "usage"];
+
+    async fn apply(
+        &self,
+        tx: &mut TenantTx,
+        cmd: &FinancialCommand,
+    ) -> Result<AppliedCommand, BusinessRefusal> {
+        Ok(correction::apply(tx, self.scope, cmd, self.at).await?)
+    }
+
+    async fn project(
+        &self,
+        _: &mut TenantTx,
+        _: &FinancialCommand,
+        _: &AppliedCommand,
+    ) -> Result<(), ProblemCode> {
+        // Ledger mutations persist their source evidence within the root body.
+        Ok(())
+    }
+}
+
+impl SemanticQuery<ReadOccurrenceCorrections> for PgSchedule {
+    type Context = TenantScope;
+    type Output = Vec<OccurrenceCorrection>;
+
+    fn execute<'a>(
+        &'a self,
+        scope: &'a TenantScope,
+        request: ReadOccurrenceCorrections,
+    ) -> PortFuture<'a, Self::Output> {
+        Box::pin(async move {
+            let mut tx = self.store.begin_read(scope).await.map_err(problem)?;
+            let history = correction::read(&mut tx, &request.0).await?;
+            tx.commit().await.map_err(problem)?;
+            Ok(history)
+        })
     }
 }
 

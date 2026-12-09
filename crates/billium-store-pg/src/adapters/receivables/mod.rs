@@ -1,5 +1,7 @@
 mod allocations;
+mod commercial_correction;
 mod corrections;
+pub(super) use commercial_correction::credit_usage;
 mod credit_note;
 mod intents;
 mod invoice;
@@ -123,9 +125,9 @@ async fn claim_origin(
     Ok(inserted.rows_affected() == 1)
 }
 
-/// Apply a ledger participant under an admitted document command. A standalone
-/// command or a different legal issue cannot reuse the same economic identity.
-pub(super) async fn write_document_ledger(
+/// Apply a ledger participant under an admitted parent command. A standalone
+/// command cannot reuse the same economic identity.
+pub(super) async fn write_linked_ledger(
     tx: &mut TenantTx,
     cmd: &FinancialCommand,
     input: &impl Mutation,

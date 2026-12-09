@@ -1,3 +1,6 @@
+mod correction;
+pub use correction::rerate_usage;
+
 mod run;
 pub use run::RatingEngine;
 

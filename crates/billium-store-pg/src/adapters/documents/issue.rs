@@ -12,7 +12,7 @@ use crate::{
     TenantTx,
     adapters::{
         receipt::unavailable,
-        receivables::{part_id, write_document_ledger, write_error},
+        receivables::{part_id, write_error, write_linked_ledger},
     },
 };
 
@@ -32,7 +32,7 @@ impl DocumentMutation for IssueInvoiceDocument {
             &self.ledger.invoice_ref,
         )
         .await?;
-        let mut ledger = write_document_ledger(tx, command, &self.ledger, at).await?;
+        let mut ledger = write_linked_ledger(tx, command, &self.ledger, at).await?;
         verify_invoice_lines(tx, &self.ledger, &basis).await?;
         for event in &mut ledger.events {
             let mut payload: Value = event.payload.decode()?;
@@ -93,7 +93,7 @@ impl DocumentMutation for IssueDocumentCreditNote {
             return Err(ProblemCode::InvoiceFrozen);
         }
         self.ledger.legal_document_ref = Some(self.document.legal_document_ref.to_string());
-        let ledger = write_document_ledger(tx, command, &self.ledger, at).await?;
+        let ledger = write_linked_ledger(tx, command, &self.ledger, at).await?;
         issue(
             tx,
             command,

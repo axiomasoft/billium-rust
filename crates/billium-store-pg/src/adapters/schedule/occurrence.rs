@@ -206,7 +206,7 @@ async fn resolve_period(
     }
 }
 
-async fn existing(
+pub(super) async fn existing(
     tx: &mut TenantTx,
     reference: &str,
 ) -> Result<Option<(String, Occurrence)>, ProblemCode> {
@@ -335,7 +335,10 @@ pub(super) async fn read(
     Ok(Some((occurrence, amendments)))
 }
 
-async fn price_version_ref(tx: &mut TenantTx, run: &RatingRun) -> Result<String, ProblemCode> {
+pub(super) async fn price_version_ref(
+    tx: &mut TenantTx,
+    run: &RatingRun,
+) -> Result<String, ProblemCode> {
     let component = run
         .basis
         .components

@@ -80,21 +80,60 @@ impl SemanticQuery<ReplayRating> for PgPricing {
     ) -> PortFuture<'a, Self::Output> {
         Box::pin(async move {
             let mut tx = self.store.begin_read(scope).await.map_err(problem)?;
-            let body: Option<String> =
-                sqlx::query_scalar("SELECT body FROM billium_rating_run WHERE id=$1")
-                    .bind(query.run_ref.as_str())
-                    .fetch_optional(tx.conn())
-                    .await
-                    .map_err(unavailable)?;
+            let run = load_run(&mut tx, &query.run_ref).await?;
             tx.commit().await.map_err(problem)?;
-            Ok(body
-                .as_deref()
-                .map(decode)
-                .transpose()?
-                .map(RatingEngine::replay)
-                .transpose()?)
+            Ok(run)
         })
     }
+}
+
+pub(super) async fn load_run(
+    tx: &mut TenantTx,
+    run_ref: &PrefixedUlid,
+) -> Result<Option<RatingRun>, ProblemCode> {
+    let body: Option<String> = sqlx::query_scalar(
+        "SELECT body FROM billium_rating_run WHERE id=$1
+         UNION ALL SELECT rated_body FROM billium_schedule_usage_correction WHERE id=$1",
+    )
+    .bind(run_ref.as_str())
+    .fetch_optional(tx.conn())
+    .await
+    .map_err(unavailable)?;
+    body.as_deref()
+        .map(decode)
+        .transpose()?
+        .map(RatingEngine::replay)
+        .transpose()
+}
+
+pub(super) async fn correction_usage(
+    tx: &mut TenantTx,
+    scope: &TenantScope,
+    previous: &RatingRun,
+    pin: &UsageRevision,
+) -> Result<FrozenUsage, ProblemCode> {
+    let [component] = previous.basis.components.as_slice() else {
+        return Err(ProblemCode::ValidationInvalid);
+    };
+    let original = &component
+        .usage
+        .as_ref()
+        .ok_or(ProblemCode::ValidationInvalid)?
+        .source;
+    let ids = [original.snapshot_ref.as_str(), pin.snapshot_ref.as_str()];
+    let sources = lock_sources(tx, &ids).await?;
+    if sources.get(ids[0]) != sources.get(ids[1]) || original.snapshot_ref == pin.snapshot_ref {
+        return Err(ProblemCode::UsageConflict);
+    }
+    load_usage(
+        tx,
+        scope,
+        &component.price,
+        previous.basis.occurrence.period,
+        pin,
+        &sources,
+    )
+    .await
 }
 
 pub(super) fn booking_body(run: &RatingRun) -> Result<JsonObject, ProblemCode> {
@@ -184,7 +223,12 @@ async fn freeze(
         .proration
         .resolve(input.occurrence.period)?;
     let period = input.occurrence.period;
-    let sources = lock_sources(tx, &input).await?;
+    let ids: Vec<_> = input
+        .components
+        .iter()
+        .filter_map(|line| line.usage.as_ref().map(|pin| pin.snapshot_ref.as_str()))
+        .collect();
+    let sources = lock_sources(tx, &ids).await?;
     let mut components = Vec::with_capacity(input.components.len());
     for line in input.components {
         let price = load_price(tx, &line.price)
@@ -211,19 +255,14 @@ async fn freeze(
 
 async fn lock_sources(
     tx: &mut TenantTx,
-    input: &BookRatingInput,
+    ids: &[&str],
 ) -> Result<BTreeMap<String, String>, ProblemCode> {
-    let ids: Vec<_> = input
-        .components
-        .iter()
-        .filter_map(|line| line.usage.as_ref().map(|pin| pin.snapshot_ref.as_str()))
-        .collect();
     if ids.is_empty() {
         return Ok(BTreeMap::new());
     }
     let rows: Vec<(String, String)> =
         sqlx::query_as("SELECT id,series_digest FROM billium_usage_aggregate WHERE id=ANY($1)")
-            .bind(&ids)
+            .bind(ids)
             .fetch_all(tx.conn())
             .await
             .map_err(unavailable)?;

@@ -12,7 +12,7 @@ pub use domain::{
 };
 pub use ports::{PublishPrice, QuotePrice, ReadPrice};
 
-pub use application::RatingEngine;
+pub use application::{RatingEngine, rerate_usage};
 pub use domain::{
     FrozenBasis, FrozenComponent, FrozenUsage, ProrationFraction, ProrationPolicy, RatedLine,
     RatedMoney, RatedResult, RatingComponent, RatingOccurrence, RatingPeriod, RatingRun,

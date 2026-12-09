@@ -98,6 +98,11 @@ pub async fn migrate_platform(
             "schedule revisions and booked periods",
             include_str!("../../../../migrations/schedule/0015_occurrences.sql"),
         ),
+        (
+            17,
+            "linked original-period usage corrections",
+            include_str!("../../../../migrations/schedule/0017_usage_corrections.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

@@ -155,3 +155,53 @@ pub struct Amendment {
     /// Effect on the original occurrence.
     pub kind: AmendmentKind,
 }
+
+/// Ledger effect of the corrected rating relative to the preceding effective basis.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(
+    tag = "state",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum CorrectionOutcome {
+    /// Additional debt for the positive delta.
+    Obligation {
+        /// New obligation reference.
+        obligation_ref: PrefixedUlid,
+    },
+    /// Credit against an issued invoice.
+    CreditNote {
+        /// Issued credit note reference.
+        credit_note_ref: String,
+    },
+    /// Updated source evidence with no monetary movement.
+    None,
+}
+
+/// Booked child revision of an occurrence, with its original service period.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OccurrenceCorrection {
+    /// Stable correction identity derived from the parent and revision.
+    pub correction_ref: String,
+    /// Parent occurrence business reference.
+    pub occurrence_ref: String,
+    /// Monotonic child revision starting at one.
+    pub correction_revision: DecimalId,
+    /// Original booking before any correction.
+    pub original_basis_ref: PrefixedUlid,
+    /// Former effective basis used for the delta.
+    pub predecessor_basis_ref: PrefixedUlid,
+    /// New effective basis.
+    pub corrected_basis_ref: PrefixedUlid,
+    /// The exact original service period.
+    pub service_period: billium_rating::RatingPeriod,
+    /// Digest of the replacement aggregate.
+    pub source_digest: String,
+    /// Canonical digest of the corrected calculation.
+    pub rated_digest: String,
+    /// Signed net, tax and gross change in each currency-tagged minor amount.
+    pub delta: billium_rating::RatedMoney,
+    /// Resulting ledger operation.
+    pub outcome: CorrectionOutcome,
+}

@@ -65,3 +65,20 @@ pub struct ScheduleCommand<C> {
     /// Typed command body used for idempotency.
     pub input: C,
 }
+
+/// Apply late usage to an already booked period at the expected effective basis.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct CorrectOccurrenceUsage {
+    /// Parent occurrence business reference.
+    pub occurrence_ref: String,
+    /// Compare-and-set pin for the last effective rated basis.
+    pub expected_basis_ref: PrefixedUlid,
+    /// Replacement aggregate from the same series.
+    pub usage: UsageRevision,
+    /// Explicit credit release policy when the correction reduces an issued charge.
+    pub credit_mode: Option<billium_ledger::CreditNoteMode>,
+}
+
+/// Read the append-only correction history of a booked occurrence.
+pub struct ReadOccurrenceCorrections(pub String);

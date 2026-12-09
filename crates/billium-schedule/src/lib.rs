@@ -7,10 +7,11 @@ mod ports;
 
 pub use application::{compare_revision, occurrence_ref, quote, validate_outcome};
 pub use domain::{
-    Amendment, AmendmentKind, Boundary, BoundaryKind, Calendar, Component, FoldPolicy, Frequency,
-    GapPolicy, NoChargeApproval, NoChargeReason, Occurrence, OccurrenceOutcome, PeriodQuote,
-    Purpose, ScheduleTerms,
+    Amendment, AmendmentKind, Boundary, BoundaryKind, Calendar, Component, CorrectionOutcome,
+    FoldPolicy, Frequency, GapPolicy, NoChargeApproval, NoChargeReason, Occurrence,
+    OccurrenceCorrection, OccurrenceOutcome, PeriodQuote, Purpose, ScheduleTerms,
 };
 pub use ports::{
-    ApplyScheduleRevision, EnsureOccurrence, QuotePeriod, ReadOccurrence, ScheduleCommand,
+    ApplyScheduleRevision, CorrectOccurrenceUsage, EnsureOccurrence, QuotePeriod, ReadOccurrence,
+    ReadOccurrenceCorrections, ScheduleCommand,
 };
