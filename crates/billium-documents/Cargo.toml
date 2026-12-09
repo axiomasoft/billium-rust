@@ -1,0 +1,19 @@
+[package]
+name = "billium-documents"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
+
+[dependencies]
+billium-core = { path = "../billium-core" }
+billium-ledger = { path = "../billium-ledger" }
+billium-platform = { path = "../billium-platform" }
+jiff = { workspace = true, features = ["tzdb-zoneinfo"] }
+serde.workspace = true
+
+[dev-dependencies]
+serde_json.workspace = true

@@ -159,6 +159,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-documents"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "billium-ledger",
+ "billium-platform",
+ "jiff",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "billium-ledger"
 version = "0.1.0"
 dependencies = [
@@ -229,6 +241,7 @@ name = "billium-store-pg"
 version = "0.1.0"
 dependencies = [
  "billium-core",
+ "billium-documents",
  "billium-ledger",
  "billium-platform",
  "billium-ports",

@@ -39,7 +39,7 @@ impl<C> ReceivableHandler<C> {
     }
 }
 
-trait Mutation: DeserializeOwned + Send + Sync {
+pub(super) trait Mutation: DeserializeOwned + Send + Sync {
     const KIND: &'static str;
     const NEEDS_NO_EFFECT_PROOF: bool = false;
     fn business_ref(&self) -> Result<String, ProblemCode>;
@@ -65,16 +65,7 @@ impl<C: Mutation> FinancialOperation<TenantTx> for ReceivableHandler<C> {
         let reference = input.business_ref()?;
         // Reserve the immutable business identity even across different command keys.
         // On refusal the runner rolls this reservation back with the financial body.
-        let inserted = sqlx::query(
-            "INSERT INTO billium_ledger_origin (id, receipt_ref) VALUES ($1,$2)
-            ON CONFLICT (tenant_id,installation_ref,seller_ref,environment,receipt_ref) DO NOTHING",
-        )
-        .bind(cmd.id().as_str())
-        .bind(&reference)
-        .execute(tx.conn())
-        .await
-        .map_err(unavailable)?;
-        if inserted.rows_affected() == 0 {
+        if !claim_origin(tx, cmd, &reference).await? {
             let (digest, result): (String, String) = sqlx::query_as(
                 "SELECT r.digest,r.result FROM billium_ledger_origin b JOIN billium_idempotency_receipt r ON r.id=b.id
                  WHERE b.receipt_ref=$1 AND r.outcome='accepted'")
@@ -111,25 +102,61 @@ impl<C: Mutation> FinancialOperation<TenantTx> for ReceivableHandler<C> {
         cmd: &FinancialCommand,
         applied: &AppliedCommand,
     ) -> Result<(), ProblemCode> {
-        for event in applied
-            .events
-            .iter()
-            .filter(|e| e.topic == "invoice.issued.v1")
-        {
-            sqlx::query(
-                "INSERT INTO billium_invoice_issue_source (id,receipt_id,occurred_at,body)
-                VALUES ($1,$2,$3::text::timestamptz,$4)",
-            )
-            .bind(related_id(cmd, "fct")?.as_str())
-            .bind(cmd.id().as_str())
-            .bind(event.occurred_at.to_string())
-            .bind(event.payload.canonical()?)
-            .execute(tx.conn())
-            .await
-            .map_err(unavailable)?;
-        }
-        Ok(())
+        project_invoice_issue(tx, cmd, &applied.events).await
     }
+}
+
+async fn claim_origin(
+    tx: &mut TenantTx,
+    cmd: &FinancialCommand,
+    reference: &str,
+) -> Result<bool, ProblemCode> {
+    let inserted = sqlx::query(
+        "INSERT INTO billium_ledger_origin (id, receipt_ref) VALUES ($1,$2)
+            ON CONFLICT (tenant_id,installation_ref,seller_ref,environment,receipt_ref) DO NOTHING",
+    )
+    .bind(cmd.id().as_str())
+    .bind(reference)
+    .execute(tx.conn())
+    .await
+    .map_err(unavailable)?;
+    Ok(inserted.rows_affected() == 1)
+}
+
+/// Apply a ledger participant under an admitted document command. A standalone
+/// command or a different legal issue cannot reuse the same economic identity.
+pub(super) async fn write_document_ledger(
+    tx: &mut TenantTx,
+    cmd: &FinancialCommand,
+    input: &impl Mutation,
+    at: UtcTimestamp,
+) -> Result<AppliedCommand, ProblemCode> {
+    let reference = input.business_ref()?;
+    if !claim_origin(tx, cmd, &reference).await? {
+        return Err(ProblemCode::IdempotencyConflict);
+    }
+    input.write(tx, cmd, &reference, at).await
+}
+
+pub(super) async fn project_invoice_issue(
+    tx: &mut TenantTx,
+    cmd: &FinancialCommand,
+    events: &[OutboxEvent],
+) -> Result<(), ProblemCode> {
+    for event in events.iter().filter(|e| e.topic == "invoice.issued.v1") {
+        sqlx::query(
+            "INSERT INTO billium_invoice_issue_source (id,receipt_id,occurred_at,body)
+                VALUES ($1,$2,$3::text::timestamptz,$4)",
+        )
+        .bind(related_id(cmd, "fct")?.as_str())
+        .bind(cmd.id().as_str())
+        .bind(event.occurred_at.to_string())
+        .bind(event.payload.canonical()?)
+        .execute(tx.conn())
+        .await
+        .map_err(unavailable)?;
+    }
+    Ok(())
 }
 
 fn related_id(cmd: &FinancialCommand, prefix: &str) -> Result<PrefixedUlid, ProblemCode> {
@@ -138,7 +165,7 @@ fn related_id(cmd: &FinancialCommand, prefix: &str) -> Result<PrefixedUlid, Prob
 }
 
 /// Derive a distinct ULID for each child of a multi-part financial command.
-fn part_id(
+pub(super) fn part_id(
     cmd: &FinancialCommand,
     prefix: &str,
     part: i32,
@@ -179,7 +206,7 @@ fn event(
     })
 }
 
-fn write_error(error: sqlx::Error) -> ProblemCode {
+pub(super) fn write_error(error: sqlx::Error) -> ProblemCode {
     match error.as_database_error().and_then(|e| e.code()).as_deref() {
         Some("23505") => ProblemCode::IdempotencyConflict,
         Some("23514") => ProblemCode::ValidationInvalid,

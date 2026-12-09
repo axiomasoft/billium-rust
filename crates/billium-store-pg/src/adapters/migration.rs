@@ -88,6 +88,11 @@ pub async fn migrate_platform(
             "rating runs and frozen bookings",
             include_str!("../../../../migrations/rating/0014_rating_runs.sql"),
         ),
+        (
+            15,
+            "document finalization and legal numbering",
+            include_str!("../../../../migrations/documents/0015_legal_numbering.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

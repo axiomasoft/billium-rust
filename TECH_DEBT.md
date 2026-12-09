@@ -73,3 +73,7 @@
 
 - [PASS-2] P2.4a — crates/billium-server/tests/ledger_http.rs:1 — §6a.3 exercise HTTP 202, foreign credentials/sellers, RFC 9457 errors and lost-response replay across PG 19 restart and concurrent submissions.
 - [PASS-2] P2.4a — plan/phases/phase-02-ledger/P2.4-ledger-pilot.md:1 — §6a.4 independent reviewer reproduces the scoped gate on the candidate SHA at CP2.
+
+- [PASS-2] P4.1 §6.3 — `crates/billium-store-pg/src/adapters/documents/issue.rs:1`. Reproduce PHP imported numbering history and the 600005/600006 legacy constraint validation before moving a live series. Compare rollback and restart replay with the PHP characterization.
+- [PASS-2] P4.1 PG19 and corrections — `crates/billium-store-pg/tests/document_numbering.rs:1`. Extend the two-issuer smoke to restart, cross-tenant RLS and contention matrices. Verify draft revision and tax-snapshot CAS, cumulative partial-credit tax allocation, positive correction, void/reissue, and linked act/UPD parity from the donor.
+- [PASS-2] P4.1 §6.4 — `plan/phases/phase-04-documents/P4.1-numbering.md:69`. Independent reviewer reruns §5 at the candidate SHA and records the result.
