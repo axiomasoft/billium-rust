@@ -27,6 +27,13 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
     let (_, store) = fixture.connect().await?;
     let scope = TenantScope::new(support::TENANT, "inst-test", "seller-a", "test")?;
     active_session::install_active_session(pg, &store, &scope).await?;
+    let mut setup = store.begin_write(&scope).await?;
+    sqlx::query(
+        "INSERT INTO billium_module_state (id,tenant_id,installation_ref,module_id,state,config_revision,schema_version,generation)
+         VALUES ('mod_01J00000000000000000000002',current_setting('billium.tenant_id'),
+                 current_setting('billium.installation_ref'),'rating','accepting',1,1,1)",
+    ).execute(setup.conn()).await?;
+    setup.commit().await?;
     let start = Instant::now();
     let client_key = SigningKey::from_bytes(&[11; 32]);
     let server_key = SigningKey::from_bytes(&[23; 32]);
@@ -35,7 +42,8 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
         "client_key":hex::encode(client_key.verifying_key().as_bytes()),"server_kid":"server",
         "source":"embedded-commerz","lineage":"L1","partition":"part-1","owner_session_ref":"owner-1",
         "deployment_generation":1,"attachment_generation":1,"authority_epoch":1,"epoch":1,
-        "certificate":"certificate:1","expires_at":"2099-12-01T00:00:00Z"});
+        "certificate":"certificate:1","expires_at":"2099-12-01T00:00:00Z",
+        "host_operations":{"commercial":true}});
     let (_server, origin) = http_server::start(pg, &config, &server_key)?;
     if std::env::var("BILLIUM_LEDGER_SMOKE_CLIENT").as_deref() == Ok("laravel") {
         let smoke = concat!(
@@ -165,6 +173,42 @@ async fn signed_observation_status_and_recovery() -> Result<(), Box<dyn Error>> 
             call(path("allocations/reallocate"), Some(reallocate.clone())).await?;
         assert_eq!((actual, &problem["code"]), (status, &json!(code)));
     }
+    // PHP a3910f4 PricingStrategyTest: a 49.00 USD fixed price yields 4900 minor units.
+    let mut publish = request("commercial.command.v1");
+    publish["commandKey"] = json!("fixed-price-smoke");
+    publish["command"] = json!({"operation":"publishPrice","input":{
+        "sellerRef":"seller-a", "key":{"priceRef":"fixed-smoke","version":"1"},
+        "strategyVersion":1, "currency":"USD", "currencyExponent":2,
+        "exponentVersion":"ISO4217-2026-10", "unit":"call",
+        "quantityRules":{"scale":3,"conversionNumerator":"1","conversionDenominator":"1",
+            "billingIncrement":"1","incrementMode":"none"},
+        "terms":{"strategyId":"fixed","amount":"49.00"},
+        "roundingMode":"HALF_UP","roundingPolicyVersion":"v1"
+    }});
+    let (status, denied) = call(
+        path("commercial-commands").replace("seller-a", "seller-b"),
+        Some(publish.clone()),
+    )
+    .await?;
+    assert_eq!(
+        (status, &denied["code"]),
+        (403, &json!("billium.auth.denied"))
+    );
+    let (status, published) = call(path("commercial-commands"), Some(publish.clone())).await?;
+    assert_eq!(status, 200, "{published}");
+    assert_eq!(published["replayed"], false);
+    let (status, replayed) = call(path("commercial-commands"), Some(publish)).await?;
+    assert_eq!(status, 200, "{replayed}");
+    assert_eq!(replayed["replayed"], true);
+    assert_eq!(replayed["receiptRef"], published["receiptRef"]);
+    let mut quote = request("commercial.query.v1");
+    quote["query"] = json!({"operation":"quotePrice","input":{"key":{"priceRef":"fixed-smoke","version":"1"},"input":{}}});
+    let (status, quoted) = call(path("commercial-queries"), Some(quote)).await?;
+    assert_eq!(status, 200, "{quoted}");
+    assert_eq!(
+        quoted["result"]["subtotal"],
+        json!({"currency":"USD","minor":"4900"})
+    );
     assert!(start.elapsed() < Duration::from_secs(5));
     Ok(())
 }

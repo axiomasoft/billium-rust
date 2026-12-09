@@ -136,6 +136,8 @@ dependencies = [
  "billium-ledger",
  "billium-platform",
  "billium-ports",
+ "billium-rating",
+ "billium-schedule",
  "billium-store-pg",
  "billium-testkit",
  "billium-wire",

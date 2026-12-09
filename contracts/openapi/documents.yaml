@@ -62,13 +62,20 @@ paths:
                     query: { const: readRender }
                     selector:
                       type: object
-                      required: [documentRef, templateId, locale]
+                      anyOf:
+                        - required: [documentRef]
+                        - required: [legalDocumentRef]
                       properties:
                         documentRef: { type: string }
-                        templateId: { type: string }
-                        locale: { type: string }
+                        legalDocumentRef: { type: string, description: Legacy alias for documentRef. }
+                        templateId: { type: string, default: default }
+                        locale: { type: string, default: en-US }
                         renderRequestRef: { type: string }
-                        ttlSeconds: { type: string, pattern: '^[1-9][0-9]{0,2}$', default: '300', description: Maximum lifetime is 900 seconds. }
+                        ttlSeconds:
+                          default: '300'
+                          oneOf:
+                            - { type: string, pattern: '^0*(?:[1-9][0-9]?|[1-8][0-9]{2}|900)$' }
+                            - { type: integer, minimum: 1, maximum: 900 }
       responses:
         '200': { description: Signed documents.render.read.v1 envelope with a scoped temporary URL and expiry }
         default: { description: Signed RFC 9457 problem }

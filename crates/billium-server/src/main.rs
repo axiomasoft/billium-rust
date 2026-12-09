@@ -7,8 +7,8 @@
 mod accounting;
 mod history;
 use billium_api::{
-    AccountingSubscriber, HttpProfile, LEGACY_OPENAPI, LedgerHost, accounting_router,
-    ledger_bindings, router_with_legacy,
+    AccountingSubscriber, HOST_OPERATIONS_OPENAPI, HostOperations, HttpProfile, LEGACY_OPENAPI,
+    LedgerHost, accounting_router, ledger_bindings, router_with_host_operations,
 };
 use billium_core::UtcTimestamp;
 use billium_platform::ObservationGrant;
@@ -28,6 +28,8 @@ struct HostConfig {
     #[serde(default)]
     profile: HttpProfile,
     history_import: Option<history::HistoryConfig>,
+    #[serde(default)]
+    host_operations: HostOperations,
     accounting_subscriber: Option<accounting::ExportConfig>,
     accounting_tax_context: Option<billium_platform::JsonObject>,
     schema: String,
@@ -58,9 +60,20 @@ fn key(hex: &str) -> Result<[u8; 32], hex::FromHexError> {
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn Error>> {
-    if env::args_os().nth(1).is_some_and(|arg| arg == "--openapi") {
-        print!("{LEGACY_OPENAPI}");
-        return Ok(());
+    match env::args_os()
+        .nth(1)
+        .as_deref()
+        .and_then(std::ffi::OsStr::to_str)
+    {
+        Some("--openapi") => {
+            print!("{LEGACY_OPENAPI}");
+            return Ok(());
+        }
+        Some("--host-openapi") => {
+            print!("{HOST_OPERATIONS_OPENAPI}");
+            return Ok(());
+        }
+        _ => {}
     }
     let config: HostConfig = serde_json::from_slice(&fs::read(env::var("BILLIUM_HOST_CONFIG")?)?)?;
     let scope = TenantScope::new(
@@ -138,7 +151,8 @@ async fn main() -> Result<(), Box<dyn Error>> {
         return Err("this server requires an observation-delivery profile".into());
     }
     let bindings = ledger_bindings(host.store.clone())?;
-    let app = router_with_legacy(host, config.profile, bindings)?.merge(export);
+    let app = router_with_host_operations(host, config.profile, bindings, config.host_operations)?
+        .merge(export);
     let listener = tokio::net::TcpListener::bind(config.listen).await?;
     println!("{}", listener.local_addr()?);
     axum::serve(listener, app).await?;

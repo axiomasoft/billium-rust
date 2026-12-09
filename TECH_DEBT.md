@@ -133,3 +133,7 @@
 - [PASS-2] P7.1a · plan/phases/phase-07-delivery/P7.1-http-surface.md:81 · §6a.4. Независимый ревьюер воспроизводит §5a на SHA кандидата и прикладывает результат к карточке.
 - [PASS-2] P8.1b §6b.3 · crates/billium-server/tests/history_recovery.rs:1 · Exercise all source tables, lost lease, alternate schemas, archived attachments and interruption/concurrent resume at every checkpoint on PG 19.
 - [PASS-2] P8.1b §6b.4 · plan/phases/phase-08-migration/P8.1-history-import.md:1 · Independent reviewer reproduces §5b on the candidate SHA and records the result.
+
+- [PASS-2] P7.1b · conformance/clients/host-operations.md:68 · §6b.3. Reconcile remaining host-call gaps against recorded PHP scenarios and migrated host usage, including document revision metadata and direct PHP DTO compatibility.
+- [PASS-2] P7.1b · crates/billium-server/tests/ledger_http.rs:198 · Exercise PG 19 restarts, concurrent replays and cross-tenant RLS for commercial, document and lifecycle routes.
+- [PASS-2] P7.1b · plan/phases/phase-07-delivery/P7.1-http-surface.md:91 · §6b.4. Independent review reproduces §5b at the candidate SHA and records the result.

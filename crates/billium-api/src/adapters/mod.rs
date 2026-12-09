@@ -4,10 +4,13 @@ mod accounting;
 pub use accounting::{AccountingSubscriber, accounting_router};
 mod documents;
 mod fiscal;
+mod host;
+pub use host::{HostOperations, module_lifecycle_routes};
 mod reallocations;
 mod surface;
 pub use surface::{
-    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse, router_with_legacy,
+    HttpProfile, LEGACY_OPENAPI, LegacyBindings, LegacyRequest, LegacyResponse,
+    router_with_host_operations, router_with_legacy,
 };
 
 pub use fiscal::router_with_fiscal;
@@ -38,12 +41,15 @@ pub fn router(host: LedgerHost) -> Router {
 
 /// Mount signed document commands and readRender for an embedded document host.
 pub fn router_with_documents(host: LedgerHost, documents: PgDocumentRendering) -> Router {
+    let documents = Arc::new(documents);
+    let reader: Arc<documents::RenderReader> = documents.clone();
     ledger_routes(HttpProfile::LedgerOnly)
         .route(
             "/billium/v1/sellers/{sellerRef}/document-commands",
             post(seller),
         )
-        .layer(Extension(Arc::new(documents)))
+        .layer(Extension(documents))
+        .layer(Extension(reader))
         .with_state(Arc::new(host))
 }
 
@@ -170,6 +176,13 @@ async fn seller(
 ) -> Response {
     let documents = documents.as_ref().map(|extension| extension.0.as_ref());
     let fiscal = fiscal.as_ref().map(|extension| extension.0.as_ref());
+    let private = documents.is_some()
+        || fiscal.is_some()
+        || req
+            .extensions()
+            .get::<Arc<documents::RenderReader>>()
+            .is_some()
+        || req.extensions().get::<host::HostRoute>().is_some();
     let outcome = handle(
         &host,
         &selectors,
@@ -178,7 +191,7 @@ async fn seller(
     )
     .await;
     let mut response = signed_response(&host, outcome);
-    if documents.is_some() || fiscal.is_some() {
+    if private {
         response.headers_mut().insert(
             header::CACHE_CONTROL,
             header::HeaderValue::from_static("no-store"),
@@ -197,6 +210,11 @@ async fn handle(
     ),
     req: Request,
 ) -> Outcome {
+    let host_route = req.extensions().get::<host::HostRoute>().cloned();
+    let reader = req
+        .extensions()
+        .get::<Arc<documents::RenderReader>>()
+        .cloned();
     let sig = signature(&req)?.to_owned();
     let (_, installation, authorized, env) = host.context.financial.scope.parts();
     let mut keys = req.headers().get_all("idempotency-key").iter();
@@ -210,6 +228,7 @@ async fn handle(
         .is_some_and(|s| s.trim().eq_ignore_ascii_case("application/json"));
     let expected = endpoint
         .and_then(|endpoint| endpoint.route.schema.as_deref())
+        .or(host_route.as_ref().map(|route| route.schema))
         .unwrap_or_else(|| match req.uri().path().rsplit('/').next() {
             Some("observations") => "payment.observation.v1",
             Some("fiscal-commands") => "execution.fiscal.command.v1",
@@ -262,7 +281,8 @@ async fn handle(
     let command_key = command_key(expected, &body);
     if duplicate_key
         || first_key.is_some_and(|key| {
-            !endpoint.is_some_and(|endpoint| endpoint.route.idempotency_header)
+            !(endpoint.is_some_and(|endpoint| endpoint.route.idempotency_header)
+                || host_route.as_ref().is_some_and(|route| route.command))
                 || key
                     .to_str()
                     .ok()
@@ -276,15 +296,21 @@ async fn handle(
         return endpoint.dispatch(&host.context, body, command_key).await;
     }
     if let Some(fields) = body.as_object() {
-        let specific = match expected {
-            "billium.query.v1" => Some(["selector", "query"]),
-            "documents.command.v1" | "execution.fiscal.command.v1" | "execution.fiscal.work.v1" => {
-                Some(["command", "idempotencyKey"])
-            }
-            "execution.fiscal.read.v1" => Some(["intentId", "digest"]),
-            "receipt.find.v1" => Some(["receiptRef", "digest"]),
-            _ => None,
-        };
+        let specific: Option<&[&str]> =
+            match (host_route.as_ref().map(|route| route.command), expected) {
+                (Some(true), _) => Some(&["command", "commandKey", "digest"]),
+                (Some(false), _) => Some(&["query", "digest"]),
+                (None, "billium.query.v1") => Some(&["selector", "query"]),
+                (
+                    None,
+                    "documents.command.v1"
+                    | "execution.fiscal.command.v1"
+                    | "execution.fiscal.work.v1",
+                ) => Some(&["command", "idempotencyKey"]),
+                (None, "execution.fiscal.read.v1") => Some(&["intentId", "digest"]),
+                (None, "receipt.find.v1") => Some(&["receiptRef", "digest"]),
+                _ => None,
+            };
         if specific.is_some_and(|allowed| {
             fields.keys().any(|field| {
                 !matches!(
@@ -295,6 +321,9 @@ async fn handle(
         }) {
             return Err(ProblemCode::ValidationInvalid.into());
         }
+    }
+    if let Some(route) = host_route {
+        return route.dispatch(host, body).await;
     }
     match expected {
         "payment.observation.v1" => {
@@ -320,7 +349,7 @@ async fn handle(
         }
         "documents.command.v1" => documents::dispatch(host, documents, &body).await,
         "billium.query.v1" if body["query"] == "readRender" => {
-            documents::read(host, documents, &body).await
+            documents::read(host, reader.as_deref(), &body).await
         }
         "billium.query.v1" => Ok((200, host.query(&body).await?)),
         _ => Ok((200, host.receipt(&body).await?)),
@@ -364,14 +393,11 @@ mod tests {
     use std::{collections::HashMap, error::Error};
     use tower::ServiceExt;
 
-    #[tokio::test]
-    async fn liveness_authenticates_the_requested_route_before_checkout()
-    -> Result<(), Box<dyn Error>> {
+    fn test_host() -> Result<(LedgerHost, Ed25519Signer), Box<dyn Error>> {
         let key = SigningKey::from_bytes(&[7; 32]);
         let verifier =
             Ed25519Verifier::new(HashMap::from([("client".into(), key.verifying_key())]));
         let signer = Ed25519Signer::new("client".into(), key);
-        let signature = sign_json(&signer, br#"{"method":"GET","path":"/billium/live"}"#)?;
         let host = LedgerHost {
             store: PgStore::new(
                 sqlx::PgPool::connect_lazy("postgres://localhost/billium")?,
@@ -398,6 +424,120 @@ mod tests {
             signer: Ed25519Signer::new("server".into(), SigningKey::from_bytes(&[8; 32])),
             verifier,
         };
+        Ok((host, signer))
+    }
+
+    #[tokio::test]
+    async fn legacy_client_reads_render_through_signed_queries() -> Result<(), Box<dyn Error>> {
+        use billium_core::{DecimalId, UtcTimestamp};
+        use billium_documents::{ReadRender, ReadRenderResult, ReadyRender, StoredBlob};
+        use billium_ports::{PortFuture, SemanticQuery};
+
+        struct RecordedRender;
+        impl SemanticQuery<ReadRender> for RecordedRender {
+            type Context = TenantScope;
+            type Output = Option<ReadRenderResult>;
+
+            fn execute<'a>(
+                &'a self,
+                scope: &'a TenantScope,
+                query: ReadRender,
+            ) -> PortFuture<'a, Self::Output> {
+                Box::pin(async move {
+                    assert_eq!(scope.parts().2, "seller-a");
+                    let selector = query.selector;
+                    assert_eq!(selector.template_id, "default");
+                    assert_eq!(selector.locale, "en-US");
+                    let ttl = selector.ttl_seconds.map_or(300, DecimalId::get);
+                    assert!(matches!(ttl, 120 | 300));
+                    let expires_at = query
+                        .at
+                        .inner()
+                        .checked_add(std::time::Duration::from_secs(u64::try_from(ttl).unwrap()))
+                        .unwrap();
+                    let expires_at: UtcTimestamp = format!("{expires_at:.6}").parse().unwrap();
+                    let blob_ref = PrefixedUlid::from_parts("blb", 0, 0, 1).unwrap();
+                    Ok(Some(ReadRenderResult {
+                        temporary_url: format!("https://storage.local/read/{blob_ref}"),
+                        expires_at,
+                        render: ReadyRender {
+                            legal_document_ref: selector.document_ref,
+                            render_request_ref: PrefixedUlid::from_parts("rnd", 0, 0, 1).unwrap(),
+                            render_key_digest: "render-key".into(),
+                            blob: StoredBlob {
+                                blob_ref,
+                                output_digest: "sha256:c5c2e8be6ad0825a56ded1f1a153ceaf11dc060ab44b120a94406a08207babc2".into(),
+                                content_type: "application/pdf".into(),
+                                byte_size: DecimalId::new(16).unwrap(),
+                            },
+                        },
+                    }))
+                })
+            }
+        }
+
+        let (host, signer) = test_host()?;
+        let verifier = Ed25519Verifier::new(HashMap::from([(
+            "server".into(),
+            SigningKey::from_bytes(&[8; 32]).verifying_key(),
+        )]));
+        let reader: Arc<documents::RenderReader> = Arc::new(RecordedRender);
+        let app = ledger_routes(HttpProfile::LedgerOnly)
+            .layer(Extension(reader))
+            .with_state(Arc::new(host));
+        let input: Value = serde_json::from_str(include_str!(
+            "../../../../conformance/clients/read-render.json"
+        ))?;
+        let mut defaults = input.clone();
+        defaults["selector"] = json!({"legalDocumentRef":input["selector"]["documentRef"]});
+        let mut numeric = input.clone();
+        numeric["selector"]["ttlSeconds"] = json!(120);
+        let path = "/billium/v1/sellers";
+        for (seller, input, status) in [
+            ("seller-a", input.clone(), 200),
+            ("seller-a", defaults, 200),
+            ("seller-a", numeric, 200),
+            ("another-seller", input, 403),
+        ] {
+            let input = input.to_string();
+            let req = Request::post(format!("{path}/{seller}/queries"))
+                .header(header::CONTENT_TYPE, "application/json")
+                .header(WIRE_SIGNATURE_HEADER, sign_json(&signer, input.as_bytes())?)
+                .body(Body::from(input.clone()))?;
+            let result = app.clone().oneshot(req).await?;
+            let actual_status = result.status().as_u16();
+            assert_eq!(result.headers()[header::CACHE_CONTROL], "no-store");
+            let sig = result.headers()[WIRE_SIGNATURE_HEADER].to_str()?.to_owned();
+            let bytes = to_bytes(result.into_body(), BODY_LIMIT).await?;
+            let (_, doc) = verify_json(&verifier, &sig, &bytes)?;
+            let result: Value = doc.decode()?;
+            assert_eq!(actual_status, status, "input: {input}; response: {result}");
+            if status == 200 {
+                assert_eq!(result["schema"], "documents.render.read.v1");
+                assert_eq!(
+                    result["result"]["blobRef"],
+                    "blb_00000000000000000000000001"
+                );
+                assert_eq!(
+                    result["result"]["temporaryUrl"],
+                    "https://storage.local/read/blb_00000000000000000000000001"
+                );
+                assert_eq!(result["result"]["byteSize"], "16");
+                let _: UtcTimestamp =
+                    serde_json::from_value(result["result"]["expiresAt"].clone())?;
+            } else {
+                assert_eq!(result["code"], "billium.auth.denied");
+                assert!(result.get("result").is_none());
+            }
+        }
+        Ok(())
+    }
+
+    #[tokio::test]
+    async fn liveness_authenticates_the_requested_route_before_checkout()
+    -> Result<(), Box<dyn Error>> {
+        let (host, signer) = test_host()?;
+        let signature = sign_json(&signer, br#"{"method":"GET","path":"/billium/live"}"#)?;
         let bindings = ledger_bindings(host.store.clone())?;
         let app = router_with_legacy(host, HttpProfile::LedgerOnly, bindings)?;
         for (path, expected) in [("/billium/live", 200), ("/billium/ready", 401)] {

@@ -1,0 +1,13 @@
+{
+  "schema": "billium.query.v1",
+  "installationRef": "inst-test",
+  "environment": "test",
+  "sellerRef": "seller-a",
+  "query": "readRender",
+  "selector": {
+    "documentRef": "doc_01J00000000000000000000000",
+    "templateId": "default",
+    "locale": "en-US",
+    "ttlSeconds": "120"
+  }
+}

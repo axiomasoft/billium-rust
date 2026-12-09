@@ -316,6 +316,16 @@ pub fn router_with_legacy(
     profile: HttpProfile,
     bindings: LegacyBindings,
 ) -> Result<Router, ProblemCode> {
+    router_with_host_operations(host, profile, bindings, super::HostOperations::default())
+}
+
+/// Mount legacy routes and the explicitly granted host-only operations.
+pub fn router_with_host_operations(
+    host: LedgerHost,
+    profile: HttpProfile,
+    bindings: LegacyBindings,
+    operations: super::HostOperations,
+) -> Result<Router, ProblemCode> {
     let bound = |name: &str| bindings.0.contains_key(name);
     if profile == HttpProfile::RemoteBillium && !bound("billium.server.execution.execute") {
         return Err(ProblemCode::ModuleUnavailable);
@@ -334,7 +344,8 @@ pub fn router_with_legacy(
             );
         }
     }
-    Ok(router
+    Ok(operations
+        .mount(router)
         .layer(Extension(Arc::new(published)))
         .with_state(Arc::new(host)))
 }

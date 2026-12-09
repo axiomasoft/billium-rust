@@ -1,0 +1,569 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "Billium trusted host operations",
+    "version": "1.0.0",
+    "description": "Signed extensions for explicitly provisioned seller and installation principals. Document rendering uses the separate documents.yaml contract."
+  },
+  "paths": {
+    "/billium/v1/sellers/{sellerRef}/commercial-commands": {
+      "post": {
+        "operationId": "commercialCommands",
+        "description": "Requires the commercial grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [
+          {"$ref": "#/components/parameters/Seller"},
+          {"$ref": "#/components/parameters/Signature"},
+          {"$ref": "#/components/parameters/IdempotencyKey"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "command", "commandKey"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "commercial.command.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "command": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "publishPrice"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "bookRating"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "applyScheduleRevision"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "ensureOccurrence"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "correctOccurrenceUsage"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "bookSponsoredSlot"}, "input": {"type": "object"}}
+                      }
+                    ]
+                  },
+                  "commandKey": {"type": "string", "minLength": 1, "maxLength": 200}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed billium.host.receipt.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostReceipt"}}}
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/commercial-queries": {
+      "post": {
+        "operationId": "commercialQueries",
+        "description": "Requires the commercial grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [{"$ref": "#/components/parameters/Seller"}, {"$ref": "#/components/parameters/Signature"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "query"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "commercial.query.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "query": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readPrice"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "quotePrice"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "replayRating"}, "input": {"type": "string"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "quotePeriod"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readOccurrence"}, "input": {"type": "string"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readOccurrenceCorrections"}, "input": {"type": "string"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readSponsoredSlot"}, "input": {"type": "string"}}
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed commercial.result.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [{"$ref": "#/components/schemas/SignedEnvelope"}, {"properties": {"schema": {"const": "commercial.result.v1"}}}]
+                }
+              }
+            }
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/receivable-commands": {
+      "post": {
+        "operationId": "receivableCommands",
+        "description": "Requires the receivables grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [
+          {"$ref": "#/components/parameters/Seller"},
+          {"$ref": "#/components/parameters/Signature"},
+          {"$ref": "#/components/parameters/IdempotencyKey"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "command", "commandKey"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "ledger.receivable.command.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "command": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "recordObligation"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "adjustObligation"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "createInvoice"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "issueInvoice"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "issueCreditNote"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "declareSettlementIntent"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "allocate"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "reverseAllocation"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "markUncollectible"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "recordCustomerCredit"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "recordWriteOff"}, "input": {"type": "object"}}
+                      }
+                    ]
+                  },
+                  "commandKey": {"type": "string", "minLength": 1, "maxLength": 200}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed billium.host.receipt.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostReceipt"}}}
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/legal-document-commands": {
+      "post": {
+        "operationId": "legalDocumentCommands",
+        "description": "Requires the documents grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [
+          {"$ref": "#/components/parameters/Seller"},
+          {"$ref": "#/components/parameters/Signature"},
+          {"$ref": "#/components/parameters/IdempotencyKey"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "command", "commandKey"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "documents.legal.command.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "command": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "registerProfile"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "createSeries"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "approveFinalization"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "issueInvoiceDocument"}, "input": {"type": "object"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "issueDocumentCreditNote"}, "input": {"type": "object"}}
+                      }
+                    ]
+                  },
+                  "commandKey": {"type": "string", "minLength": 1, "maxLength": 200}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed billium.host.receipt.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostReceipt"}}}
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/legal-document-queries": {
+      "post": {
+        "operationId": "legalDocumentQueries",
+        "description": "Requires the documents grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [{"$ref": "#/components/parameters/Seller"}, {"$ref": "#/components/parameters/Signature"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "query"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "documents.legal.query.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "query": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readLegalDocument"}, "input": {"type": "string"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "readNumberJournal"}, "input": {"type": "object"}}
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed documents.legal.result.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/SignedEnvelope"},
+                    {"properties": {"schema": {"const": "documents.legal.result.v1"}}}
+                  ]
+                }
+              }
+            }
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/module-transitions": {
+      "post": {
+        "operationId": "moduleTransitions",
+        "description": "Requires the installation operator grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [
+          {"$ref": "#/components/parameters/Seller"},
+          {"$ref": "#/components/parameters/Signature"},
+          {"$ref": "#/components/parameters/IdempotencyKey"}
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "command", "commandKey"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "platform.module.transition.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "command": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "required": ["moduleId", "target", "expectedGeneration", "reason"],
+                    "properties": {
+                      "moduleId": {"type": "string"},
+                      "target": {"enum": ["accepting", "draining", "recovery_only", "retired"]},
+                      "expectedGeneration": {"type": "string", "pattern": "^[1-9][0-9]{0,18}$"},
+                      "evidenceRef": {"type": ["string", "null"]},
+                      "reason": {"type": "string", "minLength": 1, "maxLength": 1000},
+                      "cascadeModules": {"type": "array", "items": {"type": "string"}}
+                    }
+                  },
+                  "commandKey": {"type": "string", "minLength": 1, "maxLength": 200}
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed billium.host.receipt.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {"application/json": {"schema": {"$ref": "#/components/schemas/HostReceipt"}}}
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    },
+    "/billium/v1/sellers/{sellerRef}/module-queries": {
+      "post": {
+        "operationId": "moduleQueries",
+        "description": "Requires the installation operator grant. Input types and migration recipes are listed in conformance/clients/host-operations.md.",
+        "parameters": [{"$ref": "#/components/parameters/Seller"}, {"$ref": "#/components/parameters/Signature"}],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["installationRef", "environment", "sellerRef", "schema", "query"],
+                "properties": {
+                  "installationRef": {"type": "string"},
+                  "environment": {"enum": ["live", "test"]},
+                  "sellerRef": {"type": "string"},
+                  "schema": {"const": "platform.module.query.v1"},
+                  "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+                  "query": {
+                    "oneOf": [
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "read"}, "input": {"type": "string"}}
+                      },
+                      {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "required": ["operation", "input"],
+                        "properties": {"operation": {"const": "preview"}, "input": {"type": "object"}}
+                      }
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Signed platform.module.result.v1",
+            "headers": {"X-Axioma-Wire-Signature": {"schema": {"type": "string"}}, "Cache-Control": {"schema": {"const": "no-store"}}},
+            "content": {
+              "application/json": {
+                "schema": {
+                  "allOf": [
+                    {"$ref": "#/components/schemas/SignedEnvelope"},
+                    {"properties": {"schema": {"const": "platform.module.result.v1"}}}
+                  ]
+                }
+              }
+            }
+          },
+          "default": {"description": "Signed RFC 9457 problem", "content": {"application/problem+json": {"schema": {"type": "object"}}}}
+        }
+      }
+    }
+  },
+  "components": {
+    "parameters": {
+      "Seller": {"name": "sellerRef", "in": "path", "required": true, "schema": {"type": "string"}},
+      "Signature": {"name": "X-Axioma-Wire-Signature", "in": "header", "required": true, "schema": {"type": "string"}},
+      "IdempotencyKey": {
+        "name": "Idempotency-Key",
+        "in": "header",
+        "required": false,
+        "description": "When supplied, exactly one value matching commandKey.",
+        "schema": {"type": "string"}
+      }
+    },
+    "schemas": {
+      "SignedEnvelope": {
+        "type": "object",
+        "required": ["schema", "installationRef", "environment", "sellerRef", "digest", "result"],
+        "properties": {
+          "installationRef": {"type": "string"},
+          "environment": {"enum": ["live", "test"]},
+          "sellerRef": {"type": "string"},
+          "schema": {"type": "string"},
+          "digest": {"type": "string", "pattern": "^sha256:[0-9a-f]{64}$"},
+          "result": {}
+        }
+      },
+      "HostReceipt": {
+        "allOf": [
+          {"$ref": "#/components/schemas/SignedEnvelope"},
+          {
+            "type": "object",
+            "required": ["receiptRef", "replayed", "receiptClass"],
+            "properties": {
+              "schema": {"const": "billium.host.receipt.v1"},
+              "receiptRef": {"type": "string"},
+              "replayed": {"type": "boolean"},
+              "receiptClass": {"type": "string"}
+            }
+          }
+        ]
+      }
+    }
+  }
+}

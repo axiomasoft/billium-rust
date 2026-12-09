@@ -20,6 +20,8 @@ billium-import = { path = "../billium-import" }
 billium-ledger = { path = "../billium-ledger" }
 billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
+billium-rating = { path = "../billium-rating" }
+billium-schedule = { path = "../billium-schedule" }
 billium-store-pg = { path = "../billium-store-pg" }
 billium-wire = { path = "../billium-wire" }
 serde.workspace = true
