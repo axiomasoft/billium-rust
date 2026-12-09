@@ -23,6 +23,8 @@ use std::{
 mod active_session;
 #[path = "support/receivables.rs"]
 mod fixture;
+#[path = "execution_admission/provider.rs"]
+mod provider;
 mod support;
 
 struct QualifiedHost(WriterLease);
@@ -145,7 +147,7 @@ async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Resul
     };
     assert_eq!(
         open.execute(&writer, query()).await.map_err(|p| p.title)?,
-        Some(result)
+        Some(result.clone())
     );
     let foreign = ExecutionContext::new(fixture::context(&scope)?, "another-owner", false)?;
     assert!(
@@ -180,6 +182,7 @@ async fn qualified_intent_reserves_once_and_missing_host_fails_closed() -> Resul
         FROM billium_execution_capacity").fetch_one(read.conn()).await?;
     read.commit().await?;
     assert_eq!(counts, (100, 1, 1, 3));
+    provider::partial_capture(open, &writer, result).await?;
     assert!(started.elapsed() < Duration::from_secs(5));
     Ok(())
 }

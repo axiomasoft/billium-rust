@@ -76,3 +76,11 @@ mod tests {
         );
     }
 }
+
+/// Candidate IDs for the pre-egress claim and post-egress outcome receipts.
+pub struct DispatchPayment {
+    /// Requested provider operation and trusted time.
+    pub command: ExecutionCommand<crate::ProviderOperation>,
+    /// Independent candidate for outcome persistence.
+    pub outcome_id: PrefixedUlid,
+}

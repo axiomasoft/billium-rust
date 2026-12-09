@@ -1,3 +1,5 @@
+mod provider;
+
 use super::{
     control_receipt::{prepare, with_prefix},
     query::problem,
@@ -52,13 +54,26 @@ pub struct ReadReservation {
 /// Installed execution registry, reservation bus and scoped historical reader.
 pub struct PgExecution {
     store: PgStore,
+    driver: Option<Arc<dyn billium_execution::PaymentDriver<FinancialContext>>>,
     writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>,
 }
 
 impl PgExecution {
     /// Bind the restricted pool and the host verifier. A missing verifier closes new admissions.
     pub fn new(store: PgStore, writer: Option<Arc<dyn WriterAdmission<FinancialContext>>>) -> Self {
-        Self { store, writer }
+        Self {
+            store,
+            writer,
+            driver: None,
+        }
+    }
+    /// Install the host provider transport for this execution service.
+    pub fn with_driver(
+        mut self,
+        driver: Arc<dyn billium_execution::PaymentDriver<FinancialContext>>,
+    ) -> Self {
+        self.driver = Some(driver);
+        self
     }
 }
 

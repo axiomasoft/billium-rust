@@ -13,3 +13,22 @@ pub trait WriterAdmission<Scope>: Send + Sync {
         intent: &'a PaymentIntent,
     ) -> PortFuture<'a, WriterLease>;
 }
+
+/// Host adapter for a qualified merchant. Resolve credentials by their frozen
+/// locator and verify provider evidence against the exact attempt before confirming.
+pub trait PaymentDriver<Scope>: Send + Sync {
+    /// Perform the specified action using the attempt reference as provider key.
+    fn perform<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        attempt: &'a crate::PaymentAttempt,
+    ) -> PortFuture<'a, crate::ProviderOutcome>;
+    /// Look up the original effect without issuing a new financial operation.
+    fn find<'a>(
+        &'a self,
+        scope: &'a Scope,
+        namespace: &'a str,
+        attempt: &'a crate::PaymentAttempt,
+    ) -> PortFuture<'a, crate::ProviderOutcome>;
+}

@@ -95,3 +95,6 @@
 - [PASS-2] P3.4b §6b.3 — `conformance/commercial/negotiate_token_overage.dart:5`. Add refusal vectors for mismatched revision/hash, unit, ingress, strategy and each missing module. Verify entitlement and quota adjustment at the owning control plane.
 - [PASS-2] P3.4b PG19 — `crates/billium-store-pg/tests/sponsored_slot_smoke.rs:45`. Reproduce restart at commit, concurrent assignment booking and late usage correction, and cross-tenant FORCE RLS. Cover zero overage, zero base and payer or price changes against the original period.
 - [PASS-2] P3.4b §6b.4 — `plan/phases/phase-03-commercial/P3.4-commercial-corrections.md:88`. Independent reviewer reruns §5b at the candidate SHA and records its result on the card.
+
+- [PASS-2] P5.1b §6b.3 — `crates/billium-store-pg/tests/execution_admission/provider.rs:1`. Reproduce restart after provider effect, competing workers, callback/lookup races, provider TTL expiry independent of worker lease and cross-scope FORCE RLS.
+- [PASS-2] P5.1b §6b.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
