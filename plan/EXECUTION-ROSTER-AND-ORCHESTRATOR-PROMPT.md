@@ -35,7 +35,7 @@
 | P2.1 | [P2.1 Обязательства, инвойсы и корректировки](phases/phase-02-ledger/P2.1-receivables.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | M1-Core |
 | P2.2 | [P2.2 Наблюдения платежей и восстановление очереди](phases/phase-02-ledger/P2.2-observations.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P2.1 | M1-Core |
 | P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](phases/phase-02-ledger/P2.3-settlements.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P2.2 | M1-Core |
-| P2.4 | [P2.4 Первый сквозной Laravel-клиент в ledger-only](phases/phase-02-ledger/P2.4-ledger-pilot.md) | SLICE 3 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.3 | M1-Core |
+| P2.4 | [P2.4 Первый сквозной Laravel-клиент в ledger-only](phases/phase-02-ledger/P2.4-ledger-pilot.md) | SLICE 2 (P3) | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.3 | M1-Core |
 | P3.1 | [P3.1 Приём usage и воспроизводимые агрегаты](phases/phase-03-commercial/P3.1-usage.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | GA |
 | P3.2 | [P3.2 Стратегии цены, rating и замороженные основания](phases/phase-03-commercial/P3.2-pricing.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | GA |
 | P3.3 | [P3.3 Периоды, occurrence и выпуск долга](phases/phase-03-commercial/P3.3-schedule.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P3.2, P2.1 | GA |
@@ -46,7 +46,7 @@
 | P5.2 | [P5.2 Callback custody и сверка провайдера](phases/phase-05-execution/P5.2-evidence-repair.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.1, P2.2 | GA |
 | P5.3 | [P5.3 Фискальные intent, подтверждение и коррекция](phases/phase-05-execution/P5.3-fiscal.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.2, P4.1 | GA |
 | P5.4 | [P5.4 Согласия, расписание взыскания и вмешательство](phases/phase-05-execution/P5.4-collection.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.1, P2.3 | GA |
-| P6.1 | [P6.1 Десять фактов и три дайджеста](phases/phase-06-finbridge/P6.1-accounting-facts.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.3, P4.1, P5.2 | GA |
+| P6.1 | [P6.1 Десять фактов и три дайджеста](phases/phase-06-finbridge/P6.1-accounting-facts.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.4, P4.1, P5.2 | GA |
 | P6.2 | [P6.2 Pull, ack, wakeup и автономный обмен](phases/phase-06-finbridge/P6.2-cursor-export.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P6.1, P1.3 | GA |
 | P6.3 | [P6.3 Исторический баланс и договор с потребителем](phases/phase-06-finbridge/P6.3-balance-reconciliation.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P6.2 | GA |
 | P7.1 | [P7.1 Полное OpenAPI и доступ к host-only операциям](phases/phase-07-delivery/P7.1-http-surface.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.4, P3.4, P4.2, P5.3, P5.4, P6.3 | GA |
@@ -80,7 +80,7 @@
   3. **Жёсткие потолки и fail-closed:** `Money` `i64` minor units, `0` float, `0` GL-счетов, `0%` бизнес-логики в `bridges/billium-laravel`, Paired `FORCE RLS TO billium_app`.
   4. **Fast-Loop + 3-Minute Pre-Commit Self-Audit:** итерация через `cargo check -p <domain>` + `< 2s` `--lib` тесты; тяжёлые PG 19 / API сборки не чаще 2 раз за проход; проверка zero/empty-base, приоритета ошибок (`401/403 -> 409/423 -> 400/422`) и точных сохранённых копеечных/дайджестных утверждений.
 - **Scoped Card Gate + Zero Mutation Testing:** на каждой карточке прогонять ТОЛЬКО `tools/bin/card-gate.sh -p <touched_crates> --max-added-loc <budget>` (plus PHPStan/PHPUnit ТОЛЬКО если затронут `bridges/billium-laravel`). Полный `--workspace` запускается 1 раз на `Phase GREEN`. Мутационные тесты запрещены.
-- **Elastic `Locked Write Set`:** обоснованное расширение в пределах `/home/vostrikov/projects/billium-rust` (не затрагивающее `Forbidden`) фиксируется исполнителем в `WRITE_SET_EXPANSION` с 1-строчной причиной без остановки конвейера.
+- **Elastic `Locked Write Set`:** обоснованное расширение в пределах корня репозитория `billium-rust` (не затрагивающее `Forbidden`) фиксируется исполнителем в `WRITE_SET_EXPANSION` с 1-строчной причиной без остановки конвейера.
 - **Таймауты и пульсовый watchdog:** `3600s` на слайс (`5400s` на крупные/релизные карточки); не прерывать пока активны процессы или растёт лог; рестарт только при 900s полного простоя с сохранением `worktree`.
 
 ### Stage 2. Независимое ревью (`billium-pragmatic-reviewer`)

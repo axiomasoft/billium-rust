@@ -1,7 +1,8 @@
 # 01 — Инвентаризация существующего PHP/Laravel пакета `billium`
 
-> **Исходный репозиторий:** `/home/vostrikov/projects/packages/billium` (`PHP 8.6+`, `Laravel 13`, `PostgreSQL 19+`)
+> **Исходный репозиторий:** `/home/vostrikov/projects/packages/billium` (`PHP >=8.4 <8.7`, `Laravel ^13.0`, `PostgreSQL 19+`)
 > **Спецификации-источники:** `specs/modules.json`, `specs/versions/{0.1.0,0.2.0,0.3.0}/`, `docs/contracts/server-api-v1.md`, `packages/core/modules/*`, `packages/contracts`, `packages/server`.
+> **Актуальность снимка:** этот материал фиксирует первичную инвентаризацию (152 таблицы / 31 миграция / 30 ProblemCode). Нормативный закреплённый эталон на `HEAD a3910f4` в [`contracts/reference/billium/`](../../contracts/reference/billium/manifest.json) и [`plan/source-parity.md`](../source-parity.md) содержит **153 таблицы** (`+billium_opaque_receipt_lookup`), **34 миграции** и **31 ProblemCode** (`+401 billium.auth.unauthenticated`). При расхождениях действует эталон `a3910f4`.
 
 ---
 

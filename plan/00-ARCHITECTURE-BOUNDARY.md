@@ -2,9 +2,9 @@
 
 > **Статус:** `Normative L0 Boundary Contract (Precedence Law)`
 > **Репозитории:**
-> - **`axiomasoft/billium-rust`** (`/home/vostrikov/projects/billium-rust`) — Rust Billing Core + OpenAPI 3.1 HTTP Server + Thin Laravel Bridge (`bridges/billium-laravel`)
+> - **`axiomasoft/billium-rust`** (`/home/vostrikov/projects/packages/billium-rust`) — Rust Billing Core + OpenAPI 3.1 HTTP Server + Thin Laravel Bridge (`bridges/billium-laravel`)
 > - **`axiomasoft/aifina`** (`/home/vostrikov/projects/aifina`) — AiFina 2.0 (Главная книга, Налоги РФ/`.atcp` v2, 1С миграция, Казначейство, ЮЗЭДО, Отчётность)
-> - **Источник доменной модели:** PHP/Laravel пакет `/home/vostrikov/projects/packages/billium` (8 модулей, 152 таблицы PG 19)
+> - **Источник доменной модели:** PHP/Laravel пакет `/home/vostrikov/projects/packages/billium` (8 модулей, 153 таблицы PG 19, 34 миграции на зафиксированном SHA `a3910f4`)
 
 ---
 
@@ -83,7 +83,7 @@ X-Axioma-Wire-Signature: ed25519;kid=<key_id>;sig=<base64url>
 
 ## 5. Контракт тонкого Laravel-моста (`bridges/billium-laravel`)
 
-`bridges/billium-laravel` — единственный PHP 8.6 / Laravel 13 пакет в репозитории. Его роль строго ограничена тонким прокси/адаптером:
+`bridges/billium-laravel` — единственный PHP (`>=8.4 <8.7`, целевая линия 8.4–8.6) / Laravel `^13.0` пакет в репозитории. Его роль строго ограничена тонким прокси/адаптером:
 1. **Разрешено:**
    - Типизированный HTTP-клиент к OpenAPI 3.1 эндпоинтам `billium-server` (idempotency headers, RFC 9457 `ProblemException` decoding, retry/backoff только для `retryable: true`).
    - Верификация и подписание `X-Axioma-Wire-Signature` (`Ed25519(JCS)`) на входящих webhook/outbox и исходящих SPI-вызовах.
