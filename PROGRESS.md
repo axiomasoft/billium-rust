@@ -9,7 +9,7 @@
 | P0.3a | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [DONE] | [PASS-1: CORE] | `5b56aac56695` |
 | P0.3b | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [DONE] | [PASS-1: CORE] | `e867d9ee3ea2` |
 | P0.4a | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [DONE] | [PASS-1: CORE] | `d6571e8c40e7` |
-| P0.4b | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [PENDING] | — | — |
+| P0.4b | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [DONE] | [PASS-1: CORE] | `2979ff79e664` |
 | P1.1 | [P1.1 Базовая схема и изоляция TenantTx](plan/phases/phase-01-platform/P1.1-tenant-storage.md) | M1-Core | [PENDING] | — | — |
 | P1.2 | [P1.2 Финансовая сессия и устойчивые квитанции](plan/phases/phase-01-platform/P1.2-atomic-receipts.md) | M1-Core | [PENDING] | — | — |
 | P1.3a | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [PENDING] | — | — |
