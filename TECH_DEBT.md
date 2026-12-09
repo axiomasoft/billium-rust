@@ -23,6 +23,9 @@
 - [PASS-2] P0.4b §6b.4 — `plan/phases/phase-00-foundation/P0.4-conformance-index.md:91`. Независимый ревьюер cp1 повторяет §5b на SHA кандидата и прикладывает SHA, команду и результат к карточке.
 - [PASS-2] P0.4b PG19 — `crates/billium-testkit/src/adapters/pg19.rs:39`. На Docker-хосте проверить общий экземпляр при параллельном старте, завершение процесса-владельца и запуск новой установки. Базовая проверка подключения — `cargo test -p billium-testkit --test postgres_fixture -- --ignored`.
 
+- [PASS-2] P1.1 §6.3 — `plan/phases/phase-01-platform/P1.1-tenant-storage.md:68`. На PG 19 проверить повторное использование сессий после rollback и restart, конкуренцию, обе политики и FORCE в каталоге, отсутствие контекста, SECURITY DEFINER и отказ на несовместимой версии PG. Приложить результаты под ролями владельца и billium_app.
+- [PASS-2] P1.1 §6.4 — `plan/phases/phase-01-platform/P1.1-tenant-storage.md:69`. Независимый ревьюер cp1 повторяет §5 на SHA кандидата и прикладывает SHA, команду и результат к карточке.
+
 ## NOTE
 
 Здесь рецензент фиксирует наблюдение, затронутый сценарий и основание для следующего решения.
