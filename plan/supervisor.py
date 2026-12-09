@@ -313,7 +313,7 @@ def cmd_exec_prompt(unit: str, mode: str, base_override: str | None) -> int:
         + (
             "Implement a REAL, compiling, L0-compliant working slice covering `§6-PASS1` (real types, ports, PG 19 DDL + Paired FORCE RLS, real production wiring, fast `< 5s` smoke/unit tests). Park heavy PG 19 restart/concurrency torture matrices and `§6-PASS2` edge cases into `TECH_DEBT.md` with tag `[PASS-2]` (`<UNIT>`, `file:line`, scope) — they will be hardened at the end. **Speed Discipline:** batch all file writes before compiling; avoid repeated `cargo` loops (aim for <= 3 cargo runs total: 1× `cargo check`, 1× targeted `--test <new_smoke>` for this slice only, 1× `card-gate.sh ... --fast`); do NOT regenerate `architecture/generated/ast-facts.json` per-slice (refreshed at checkpoints)."
             if mode == "PASS-1"
-            else "Implement FULL `§6` (`§6-PASS1` + `§6-PASS2`), close `[PASS-2]` entries for this unit in `TECH_DEBT.md`, and run complete PG 19 / golden vector suites."
+            else "Implement FULL `§6` (`§6-PASS1` + `§6-PASS2`), close `[PASS-2]` entries for this unit in `TECH_DEBT.md`, and run targeted PG 19 / golden vector suites for this scope only (do NOT run full `--workspace` tests; aim for <= 3 cargo runs; full workspace gate runs at the end)."
         ),
         "2. **Reuse First (Port Don't Reinvent):** Read the exact donor paths listed in `§1` / `§2` from PHP Billium and AiFina directly. Reuse workspace primitives from `plan/specs/09-clean-hexagonal-and-shared-primitives.md` (§2)"
         + (" and `architecture/generated/ast-facts.json` (`cargo run -p billium-ctx -- locate|slice`)." if ast_exists else "."),
