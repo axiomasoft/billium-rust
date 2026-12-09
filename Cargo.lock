@@ -74,6 +74,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "billium-platform"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "billium-ports"
 version = "0.1.0"
 dependencies = [
@@ -86,6 +95,7 @@ name = "billium-store-pg"
 version = "0.1.0"
 dependencies = [
  "billium-core",
+ "billium-platform",
  "billium-ports",
  "billium-testkit",
  "sea-query",

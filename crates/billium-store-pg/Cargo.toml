@@ -10,6 +10,7 @@ workspace = true
 
 [dependencies]
 billium-core = { path = "../billium-core" }
+billium-platform = { path = "../billium-platform" }
 billium-ports = { path = "../billium-ports" }
 sea-query.workspace = true
 sea-query-sqlx.workspace = true

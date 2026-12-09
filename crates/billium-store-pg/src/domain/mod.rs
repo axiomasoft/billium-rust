@@ -60,3 +60,34 @@ mod tests {
         }
     }
 }
+
+/// Financial admission supplied by the host after verifying the process token and
+/// its activation certificate for this caller's complete tenant/seller scope.
+#[derive(Clone, Debug)]
+pub struct FinancialContext {
+    /// Authenticated billing coordinates.
+    pub scope: TenantScope,
+    /// Host-adopted session. A historical replay only needs the authenticated scope.
+    pub session: Option<AdoptedSession>,
+}
+
+/// Verified active financial session expected by this process.
+#[derive(Clone, Debug)]
+pub struct AdoptedSession {
+    /// Scope covered by the verified host authorization.
+    pub scope: TenantScope,
+    /// Host owner of the process token.
+    pub owner_session_ref: String,
+    /// Deployment generation covered by the token.
+    pub deployment_generation: i64,
+    /// Attachment generation covered by the token.
+    pub attachment_generation: i64,
+    /// Authority epoch covered by the token.
+    pub authority_epoch: i64,
+    /// Earliest expiry of the host token and its activation evidence.
+    pub expires_at: billium_core::UtcTimestamp,
+    /// Local financial-session epoch authorized by the host.
+    pub epoch: i64,
+    /// Immutable activation certificate supplied independently of the local store.
+    pub certificate: String,
+}

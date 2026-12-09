@@ -21,14 +21,27 @@ pub async fn migrate_platform(
     }
     let quoted = format!("\"{}\"", schema.0);
     // The only substitution in the static migration is a validated, quoted identifier.
-    let sql = AssertSqlSafe(PLATFORM.replace("__SCHEMA__", &quoted)).into_sql_str();
-    let mut migrator = Migrator::with_migrations(vec![Migration::new(
-        1,
-        "installation state".into(),
-        MigrationType::Simple,
-        sql,
-        false,
-    )]);
+    let scripts = [
+        (1, "installation state", PLATFORM),
+        (
+            2,
+            "financial receipts",
+            include_str!("../../../../migrations/platform/0002_financial_receipts.sql"),
+        ),
+        (
+            3,
+            "opaque receipt lookup",
+            include_str!("../../../../migrations/platform/0003_opaque_receipt_lookup.sql"),
+        ),
+    ];
+    let migrations = scripts
+        .into_iter()
+        .map(|(version, name, script)| {
+            let sql = AssertSqlSafe(script.replace("__SCHEMA__", &quoted)).into_sql_str();
+            Migration::new(version, name.into(), MigrationType::Simple, sql, false)
+        })
+        .collect();
+    let mut migrator = Migrator::with_migrations(migrations);
     migrator.dangerous_set_table_name(format!("{quoted}._billium_platform_migrations"));
     migrator.create_schema(quoted).run(&mut owner).await?;
     Ok(())

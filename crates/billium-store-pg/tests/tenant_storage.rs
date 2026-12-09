@@ -4,33 +4,18 @@ use std::error::Error;
 use std::time::{Duration, Instant};
 
 use billium_core::PrefixedUlid;
-use billium_store_pg::{
-    BillingSchema, CommandLeaseEpoch, PgStore, SemanticQuery, TenantScope, migrate_platform,
-};
+use billium_store_pg::{CommandLeaseEpoch, SemanticQuery, TenantScope};
 use billium_testkit::TestPg19;
-use sqlx::{
-    Connection, PgConnection,
-    postgres::{PgConnectOptions, PgPoolOptions},
-};
 
-const TENANT: &str = "ten_01J00000000000000000000000";
+mod support;
+use support::{Fixture, TENANT};
 
 #[tokio::test]
 async fn seller_reads_only_its_command_lease_in_configured_schema() -> Result<(), Box<dyn Error>> {
-    let opts: PgConnectOptions = TestPg19::shared()?.admin_url().parse()?;
+    let pg = TestPg19::shared()?;
     let started = Instant::now();
-    let mut owner = PgConnection::connect_with(&opts).await?;
-    sqlx::query("CREATE ROLE billium_app LOGIN PASSWORD 'fixture' NOSUPERUSER NOBYPASSRLS")
-        .execute(&mut owner)
-        .await?;
-    let schema = BillingSchema::new("billing_test")?;
-    migrate_platform(owner, &schema).await?;
-
-    let pool = PgPoolOptions::new()
-        .max_connections(1)
-        .connect_with(opts.username("billium_app").password("fixture"))
-        .await?;
-    let store = PgStore::new(pool, schema);
+    let fixture = Fixture::install(pg).await?;
+    let (_, store) = fixture.connect().await?;
     let seller_a = TenantScope::new(TENANT, "inst", "seller-a", "test")?;
     let seller_b = TenantScope::new(TENANT, "inst", "seller-b", "test")?;
     let key_a = format!("sha256:{}", "a".repeat(64));

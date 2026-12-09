@@ -6,7 +6,10 @@ mod application;
 mod domain;
 mod ports;
 
-pub use adapters::{BillingSchema, PgStore, StoreError, TenantTx, migrate_platform};
+pub use adapters::{
+    BackfillReceiptLookup, BillingSchema, PgFinancialRunner, PgStore, StoreError, TenantTx,
+    migrate_platform,
+};
 pub use application::CommandLeaseEpoch;
-pub use domain::TenantScope;
+pub use domain::{AdoptedSession, FinancialContext, TenantScope};
 pub use ports::SemanticQuery;

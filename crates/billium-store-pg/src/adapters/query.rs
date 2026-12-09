@@ -34,7 +34,7 @@ impl SemanticQuery<CommandLeaseEpoch> for PgStore {
     }
 }
 
-fn problem(error: StoreError) -> ProblemDetails {
+pub(super) fn problem(error: StoreError) -> ProblemDetails {
     match error {
         StoreError::RuntimeRole => ProblemCode::AuthDenied,
         _ => ProblemCode::LookupUnavailable,
