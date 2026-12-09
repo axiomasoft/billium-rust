@@ -15,7 +15,7 @@
 | P1.3a | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [DONE] | [PASS-1: CORE] | `03f5c30cbfb1` |
 | P1.3b | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [DONE] | [PASS-1: CORE] | `d76bed5734ff` |
 | P1.4 | [P1.4 Модули, конфигурация и полномочия](plan/phases/phase-01-platform/P1.4-module-authority.md) | M1-Core | [DONE] | [PASS-1: CORE] | `7c04a128bea5` |
-| P2.1a | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [PENDING] | — | — |
+| P2.1a | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [DONE] | [PASS-1: CORE] | `3094b4911eec` |
 | P2.1b | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [PENDING] | — | — |
 | P2.2 | [P2.2 Наблюдения платежей и восстановление очереди](plan/phases/phase-02-ledger/P2.2-observations.md) | M1-Core | [PENDING] | — | — |
 | P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](plan/phases/phase-02-ledger/P2.3-settlements.md) | M1-Core | [PENDING] | — | — |
