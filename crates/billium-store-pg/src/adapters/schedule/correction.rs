@@ -15,7 +15,7 @@ use super::super::{
     receivables::{credit_usage, write_linked_ledger},
     usage::decode,
 };
-use super::{event, lock, occurrence, revision};
+use super::{event, lock, occurrence, revision, sponsored_slot};
 use crate::{TenantScope, TenantTx};
 
 const APPLIED: &str = "rating.correction.applied.v1";
@@ -69,6 +69,7 @@ pub(super) async fn apply(
     let previous = load_run(tx, predecessor)
         .await?
         .ok_or(ProblemCode::LookupUnavailable)?;
+    let slot_component = sponsored_slot::validate_correction(tx, &original, &input.usage).await?;
     let usage = correction_usage(tx, scope, &previous, &input.usage).await?;
     let (corrected, delta) = rerate_usage(&previous, with_prefix(cmd.id(), "rat")?, usage)?;
 
@@ -98,11 +99,17 @@ pub(super) async fn apply(
     if delta.gross.minor != 0 {
         admit_modules(tx, &["ledger"], OperationClass::NewIntent).await?;
         if delta.gross.minor > 0 {
-            let (_, revision) =
-                revision::load(tx, &original.schedule_ref, Some(original.schedule_revision))
-                    .await?
-                    .ok_or(ProblemCode::LookupUnavailable)?;
-            let component = revision.terms.component;
+            let component = match slot_component {
+                Some(component) => component,
+                None => {
+                    revision::load(tx, &original.schedule_ref, Some(original.schedule_revision))
+                        .await?
+                        .ok_or(ProblemCode::LookupUnavailable)?
+                        .1
+                        .terms
+                        .component
+                }
+            };
             let obligation_ref = with_prefix(cmd.id(), "obl")?;
             let obligation = RecordObligation {
                 obligation_ref: obligation_ref.to_string(),

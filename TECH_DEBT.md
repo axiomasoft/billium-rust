@@ -92,3 +92,6 @@
 
 - [PASS-2] P5.1a §6a.3 — `crates/billium-store-pg/tests/execution_admission.rs:1`. Race the last minor and credential/route rotation against an active intent. Verify frozen account, route and lease, crash/restart replay and tenant/seller RLS on PG 19.
 - [PASS-2] P5.1a §6a.4 — `plan/phases/phase-05-execution/P5.1-execution-admission.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
+- [PASS-2] P3.4b §6b.3 — `conformance/commercial/negotiate_token_overage.dart:5`. Add refusal vectors for mismatched revision/hash, unit, ingress, strategy and each missing module. Verify entitlement and quota adjustment at the owning control plane.
+- [PASS-2] P3.4b PG19 — `crates/billium-store-pg/tests/sponsored_slot_smoke.rs:45`. Reproduce restart at commit, concurrent assignment booking and late usage correction, and cross-tenant FORCE RLS. Cover zero overage, zero base and payer or price changes against the original period.
+- [PASS-2] P3.4b §6b.4 — `plan/phases/phase-03-commercial/P3.4-commercial-corrections.md:88`. Independent reviewer reruns §5b at the candidate SHA and records its result on the card.

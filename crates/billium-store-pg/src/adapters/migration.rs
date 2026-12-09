@@ -113,6 +113,11 @@ pub async fn migrate_platform(
             "execution admission",
             include_str!("../../../../migrations/execution/0019_admission.sql"),
         ),
+        (
+            20,
+            "sponsored commercial slots",
+            include_str!("../../../../migrations/schedule/0019_sponsored_slots.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()

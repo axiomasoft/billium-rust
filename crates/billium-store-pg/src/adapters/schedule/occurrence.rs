@@ -14,14 +14,13 @@ use billium_usage::digest;
 use serde_json::json;
 
 use super::super::{
-    control_receipt::with_prefix,
     financial_runner::admit_modules,
-    rating::{FROZEN, book_in_tx, booking_body},
+    rating::{BookingIdentity, FROZEN, book_in_tx, booking_body},
     receipt::unavailable,
     receivables::record_occurrence_obligation,
     usage::decode,
 };
-use super::{check_schedule_ref, event, lock, revision};
+use super::{check_schedule_ref, event, lock, part_id, revision};
 use crate::{TenantScope, TenantTx};
 
 const ENSURED: &str = "schedule.occurrence.ensured.v1";
@@ -33,7 +32,19 @@ pub(super) async fn ensure(
     cmd: &FinancialCommand,
     at: UtcTimestamp,
 ) -> Result<AppliedCommand, BusinessRefusal> {
-    let input: EnsureOccurrence = cmd.input().decode()?;
+    let input = cmd.input().decode()?;
+    Ok(ensure_part(tx, scope, cmd, at, input, 0).await?.1)
+}
+
+pub(super) async fn ensure_part(
+    tx: &mut TenantTx,
+    scope: &TenantScope,
+    cmd: &FinancialCommand,
+    at: UtcTimestamp,
+    input: EnsureOccurrence,
+    part: i16,
+) -> Result<(Occurrence, AppliedCommand), BusinessRefusal> {
+    let event_offset = i32::from(part) * 3;
     check_schedule_ref(&input.schedule_ref)?;
     lock(tx, scope, "schedule", input.schedule_ref.as_str()).await?;
     let (_, version) = revision::load(tx, &input.schedule_ref, Some(input.schedule_revision))
@@ -68,7 +79,8 @@ pub(super) async fn ensure(
         if original_digest != inputs_digest {
             return Err(conflict("billium.occurrence.inputs_changed"));
         }
-        return Ok(applied(&original, &original_digest, false, Vec::new())?);
+        let replay = applied(&original, &original_digest, false, Vec::new())?;
+        return Ok((original, replay));
     }
 
     let current: Option<i64> = sqlx::query_scalar(
@@ -94,29 +106,33 @@ pub(super) async fn ensure(
     let (run, created) = book(
         tx,
         scope,
-        cmd,
         &terms,
         &input,
         &period,
         &reference,
         &inputs_digest,
+        BookingIdentity {
+            receipt_id: cmd.id(),
+            part,
+            run_ref: part_id(cmd, "rat", i32::from(part), at)?,
+        },
     )
     .await?;
     validate_outcome(&run, input.no_charge.as_ref())?;
     let mut publications = Vec::new();
     if created {
-        publications.push(event(cmd, at, 0, FROZEN, booking_body(&run)?)?);
+        publications.push(event(cmd, at, event_offset, FROZEN, booking_body(&run)?)?);
     }
     let price_version_ref = price_version_ref(tx, &run).await?;
     let (outcome, no_charge_receipt) = if let Some(approval) = input.no_charge {
         let (body, digest) = no_charge(cmd, &run, &approval, &price_version_ref)?;
-        publications.push(event(cmd, at, 1, NO_CHARGE, body.clone())?);
+        publications.push(event(cmd, at, event_offset + 1, NO_CHARGE, body.clone())?);
         (
             OccurrenceOutcome::NoCharge { digest },
             Some(body.canonical()?),
         )
     } else {
-        let obligation_ref = with_prefix(cmd.id(), "obl")?;
+        let obligation_ref = part_id(cmd, "obl", i32::from(part), at)?;
         let obligation = RecordObligation {
             obligation_ref: obligation_ref.to_string(),
             billing_account_ref: component.billing_account_ref.clone(),
@@ -129,11 +145,12 @@ pub(super) async fn ensure(
             money: run.result.totals.gross,
             due_policy: input.due_policy,
         };
-        publications.push(record_occurrence_obligation(tx, cmd, obligation, at).await?);
+        publications
+            .push(record_occurrence_obligation(tx, cmd, obligation, at, event_offset + 1).await?);
         (OccurrenceOutcome::Obligated { obligation_ref }, None)
     };
     let occurrence = Occurrence {
-        id: with_prefix(cmd.id(), "occ")?,
+        id: part_id(cmd, "occ", i32::from(part), at)?,
         occurrence_ref: reference.clone(),
         schedule_ref: input.schedule_ref,
         schedule_revision: input.schedule_revision,
@@ -150,13 +167,18 @@ pub(super) async fn ensure(
         &occurrence,
         &inputs_digest,
         no_charge_receipt,
+        part,
     )
     .await?;
     let mut result = applied(&occurrence, &inputs_digest, true, publications)?;
-    result
-        .events
-        .push(event(cmd, at, 2, ENSURED, result.body.clone())?);
-    Ok(result)
+    result.events.push(event(
+        cmd,
+        at,
+        event_offset + 2,
+        ENSURED,
+        result.body.clone(),
+    )?);
+    Ok((occurrence, result))
 }
 
 fn conflict(detail: &str) -> BusinessRefusal {
@@ -181,7 +203,7 @@ fn applied(
     })
 }
 
-async fn resolve_period(
+pub(super) async fn resolve_period(
     tx: &mut TenantTx,
     input: &EnsureOccurrence,
     revision: &revision::Revision,
@@ -247,12 +269,12 @@ async fn overlaps(
 async fn book(
     tx: &mut TenantTx,
     scope: &TenantScope,
-    cmd: &FinancialCommand,
     terms: &ScheduleTerms,
     input: &EnsureOccurrence,
     period: &PeriodQuote,
     reference: &str,
     inputs_digest: &str,
+    identity: BookingIdentity<'_>,
 ) -> Result<(RatingRun, bool), ProblemCode> {
     let component = &terms.component;
     let booking = BookRatingInput {
@@ -276,7 +298,7 @@ async fn book(
         }],
     };
     let digest = digest(&booking, "digest")?;
-    book_in_tx(tx, scope, booking, cmd.id(), &digest).await
+    book_in_tx(tx, scope, booking, identity, &digest).await
 }
 
 async fn insert(
@@ -286,13 +308,14 @@ async fn insert(
     occurrence: &Occurrence,
     inputs_digest: &str,
     no_charge_receipt: Option<String>,
+    part: i16,
 ) -> Result<(), ProblemCode> {
     sqlx::query(
         "INSERT INTO billium_schedule_occurrence
           (id,occurrence_ref,schedule_ref,revision_id,component_ref,purpose,ordinal,
-           period_start,period_end,inputs_digest,rated_basis_ref,receipt_id,body,no_charge_receipt)
+           period_start,period_end,inputs_digest,rated_basis_ref,receipt_id,body,no_charge_receipt,booking_part)
          VALUES ($1,$2,$3,(SELECT id FROM billium_schedule_revision WHERE schedule_ref=$3 AND revision=$4),
-                 $5,$6,$7,$8::text::timestamptz,$9::text::timestamptz,$10,$11,$12,$13,$14)",
+                 $5,$6,$7,$8::text::timestamptz,$9::text::timestamptz,$10,$11,$12,$13,$14,$15)",
     )
     .bind(occurrence.id.as_str())
     .bind(&occurrence.occurrence_ref)
@@ -308,6 +331,7 @@ async fn insert(
     .bind(cmd.id().as_str())
     .bind(JsonObject::encode(occurrence)?.canonical()?)
     .bind(no_charge_receipt)
+    .bind(part)
     .execute(tx.conn())
     .await
     .map_err(unavailable)?;

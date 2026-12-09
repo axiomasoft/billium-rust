@@ -15,3 +15,6 @@ pub use ports::{
     ApplyScheduleRevision, CorrectOccurrenceUsage, EnsureOccurrence, QuotePeriod, ReadOccurrence,
     ReadOccurrenceCorrections, ScheduleCommand,
 };
+pub use ports::{
+    BookSponsoredSlot, ReadCommercialCapabilities, ReadSponsoredSlot, SponsoredSlotBooking,
+};

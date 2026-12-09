@@ -222,11 +222,13 @@ pub(super) async fn record_occurrence_obligation(
     cmd: &FinancialCommand,
     obligation: RecordObligation,
     at: UtcTimestamp,
+    event_part: i32,
 ) -> Result<OutboxEvent, ProblemCode> {
-    let reference = obligation.business_ref()?;
-    let mut created = obligation.write(tx, cmd, &reference, at).await?;
-    let mut publication = created.events.pop().ok_or(ProblemCode::LookupUnavailable)?;
-    publication.id = part_id(cmd, "evt", 1, at)?;
+    obligation.validate()?;
+    let id = PrefixedUlid::parse_with_prefix("obl", &obligation.obligation_ref)
+        .map_err(|_| ProblemCode::ValidationInvalid)?;
+    let mut publication = insert_obligation(&obligation, tx, &id, cmd, at).await?;
+    publication.id = part_id(cmd, "evt", event_part, at)?;
     Ok(publication)
 }
 
@@ -243,36 +245,47 @@ impl Mutation for RecordObligation {
         reference: &str,
         at: UtcTimestamp,
     ) -> Result<AppliedCommand, ProblemCode> {
-        let policy = self.due_policy.as_ref();
-        let evidence = policy
-            .map(JsonObject::encode)
-            .transpose()?
-            .map(|p| p.canonical())
-            .transpose()?;
-        sqlx::query("INSERT INTO billium_obligation (id, billing_account_ref, obligation_ref, basis_ref,
-            customer_ref, component_ref, terms_digest, price_version_ref, tax_snapshot_ref, currency, amount_due_minor,
-            due_policy, due_at, collection_eligible_at)
-            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14::text::timestamptz)")
-            .bind(related_id(cmd,"obl")?.as_str()).bind(&self.billing_account_ref)
-            .bind(&self.obligation_ref).bind(&self.basis_ref).bind(&self.customer_ref).bind(&self.component_ref)
-            .bind(&self.terms_digest).bind(&self.price_version_ref).bind(&self.tax_snapshot_ref)
-            .bind(self.money.currency.as_str()).bind(self.money.minor).bind(evidence)
-            .bind(policy.and_then(|p| p.due_at).map(|t| t.to_string()))
-            .bind(policy.and_then(|p| p.collection_eligible_at).map(|t| t.to_string()))
-            .execute(tx.conn()).await.map_err(write_error)?;
+        let publication = insert_obligation(self, tx, &related_id(cmd, "obl")?, cmd, at).await?;
         Ok(AppliedCommand {
             class: Self::KIND.into(),
             body: JsonObject::encode(
                 &json!({"receipt_ref":reference, "obligation_ref":self.obligation_ref, "revision":1}),
             )?,
-            events: vec![event(
-                cmd,
-                "obligation.created.v1",
-                at,
-                json!({"obligation_ref":self.obligation_ref,
-                "billing_account_ref":self.billing_account_ref,"amount_minor":self.money.minor.to_string(),
-                "currency":self.money.currency,"revision":1}),
-            )?],
+            events: vec![publication],
         })
     }
+}
+
+async fn insert_obligation(
+    obligation: &RecordObligation,
+    tx: &mut TenantTx,
+    id: &PrefixedUlid,
+    cmd: &FinancialCommand,
+    at: UtcTimestamp,
+) -> Result<OutboxEvent, ProblemCode> {
+    let policy = obligation.due_policy.as_ref();
+    let evidence = policy
+        .map(JsonObject::encode)
+        .transpose()?
+        .map(|p| p.canonical())
+        .transpose()?;
+    sqlx::query("INSERT INTO billium_obligation (id, billing_account_ref, obligation_ref, basis_ref,
+            customer_ref, component_ref, terms_digest, price_version_ref, tax_snapshot_ref, currency, amount_due_minor,
+            due_policy, due_at, collection_eligible_at)
+            VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13::text::timestamptz,$14::text::timestamptz)")
+            .bind(id.as_str()).bind(&obligation.billing_account_ref)
+            .bind(&obligation.obligation_ref).bind(&obligation.basis_ref).bind(&obligation.customer_ref).bind(&obligation.component_ref)
+            .bind(&obligation.terms_digest).bind(&obligation.price_version_ref).bind(&obligation.tax_snapshot_ref)
+            .bind(obligation.money.currency.as_str()).bind(obligation.money.minor).bind(evidence)
+            .bind(policy.and_then(|p| p.due_at).map(|t| t.to_string()))
+            .bind(policy.and_then(|p| p.collection_eligible_at).map(|t| t.to_string()))
+            .execute(tx.conn()).await.map_err(write_error)?;
+    event(
+        cmd,
+        "obligation.created.v1",
+        at,
+        json!({"obligation_ref":obligation.obligation_ref,
+                "billing_account_ref":obligation.billing_account_ref,"amount_minor":obligation.money.minor.to_string(),
+                "currency":obligation.money.currency,"revision":1}),
+    )
 }

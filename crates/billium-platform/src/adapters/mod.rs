@@ -1,4 +1,7 @@
+mod capabilities;
 mod delivery_wire;
+
+pub use capabilities::commercial_capabilities;
 mod feed_wire;
 
 pub use feed_wire::{feed_selection_digest, issue_feed_cursor, verify_feed_cursor};

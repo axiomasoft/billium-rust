@@ -82,3 +82,6 @@ pub struct CorrectOccurrenceUsage {
 
 /// Read the append-only correction history of a booked occurrence.
 pub struct ReadOccurrenceCorrections(pub String);
+
+mod sponsored_slot;
+pub use sponsored_slot::*;

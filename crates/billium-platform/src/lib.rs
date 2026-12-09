@@ -17,7 +17,9 @@ pub use ports::{
     CustodyHandler, EventPublisher, FinancialOperation, FinancialTransaction, OpaqueReceipt,
 };
 
-pub use adapters::{feed_selection_digest, issue_feed_cursor, verify_feed_cursor};
+pub use adapters::{
+    commercial_capabilities, feed_selection_digest, issue_feed_cursor, verify_feed_cursor,
+};
 pub use domain::{
     EVENT_CONTRACT_REVISION, EVENT_ENVELOPE_SCHEMA, FeedBootstrap, FeedContract, FeedCursor,
     FeedEvent, FeedFilter, FeedPage, FeedPosition, FeedRef, FeedScope, FeedSelection,

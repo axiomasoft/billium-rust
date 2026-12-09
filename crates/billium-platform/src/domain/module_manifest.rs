@@ -160,6 +160,11 @@ impl ModuleManifest {
         self.modules.iter().find(|desc| desc.module_id == module)
     }
 
+    /// Published API version for a module in the packaged catalog.
+    pub(crate) fn api_version(&self, module: &str) -> Option<&semver::Version> {
+        self.descriptor(module).map(|desc| &desc.module_api_version)
+    }
+
     /// Whether this module has the named direct or transitive prerequisite.
     pub fn depends_on(&self, module: &str, dependency: &str) -> bool {
         let mut visited = BTreeSet::new();

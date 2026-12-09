@@ -52,8 +52,18 @@ impl CommandBus<BookRating> for PgPricing {
                 &["platform", "rating"]
             };
             admit_modules(&mut tx, modules, OperationClass::NewIntent).await?;
-            let (run, created) =
-                book_in_tx(&mut tx, scope, input, claimant.id(), claimant.digest()).await?;
+            let (run, created) = book_in_tx(
+                &mut tx,
+                scope,
+                input,
+                BookingIdentity {
+                    receipt_id: claimant.id(),
+                    part: 0,
+                    run_ref: with_prefix(claimant.id(), "rat")?,
+                },
+                claimant.digest(),
+            )
+            .await?;
             tx.event_destinations.clone_from(&self.event_destinations);
             let receipt = record(
                 &mut tx,
@@ -146,12 +156,18 @@ pub(super) fn booking_body(run: &RatingRun) -> Result<JsonObject, ProblemCode> {
     }))
 }
 
+pub(super) struct BookingIdentity<'a> {
+    pub(super) receipt_id: &'a PrefixedUlid,
+    pub(super) part: i16,
+    pub(super) run_ref: PrefixedUlid,
+}
+
 // The shared booking arbiter runs inside the caller's root transaction.
 pub(super) async fn book_in_tx(
     tx: &mut TenantTx,
     scope: &TenantScope,
     input: BookRatingInput,
-    receipt_id: &PrefixedUlid,
+    booking: BookingIdentity<'_>,
     digest: &str,
 ) -> Result<(RatingRun, bool), ProblemCode> {
     RatingEngine::validate_input(&input)?;
@@ -167,26 +183,27 @@ pub(super) async fn book_in_tx(
         return Ok((run, false));
     }
     let basis = freeze(tx, scope, input).await?;
-    let run = RatingEngine::run(with_prefix(receipt_id, "rat")?, basis)?;
-    insert(tx, &run, receipt_id, digest).await?;
+    let run = RatingEngine::run(booking.run_ref, basis)?;
+    insert(tx, &run, (booking.receipt_id, booking.part), digest).await?;
     Ok((run, true))
 }
 
 async fn insert(
     tx: &mut TenantTx,
     run: &RatingRun,
-    receipt_id: &PrefixedUlid,
+    (receipt_id, booking_part): (&PrefixedUlid, i16),
     input_digest: &str,
 ) -> Result<(), ProblemCode> {
     sqlx::query(
-        "INSERT INTO billium_rating_run (id,occurrence_ref,receipt_id,input_digest,body)
-         VALUES ($1,$2,$3,$4,$5)",
+        "INSERT INTO billium_rating_run (id,occurrence_ref,receipt_id,input_digest,body,booking_part)
+         VALUES ($1,$2,$3,$4,$5,$6)",
     )
     .bind(run.run_ref.as_str())
     .bind(&run.basis.occurrence.occurrence_ref)
     .bind(receipt_id.as_str())
     .bind(input_digest)
     .bind(JsonObject::encode(run)?.canonical()?)
+    .bind(booking_part)
     .execute(tx.conn())
     .await
     .map_err(unavailable)?;

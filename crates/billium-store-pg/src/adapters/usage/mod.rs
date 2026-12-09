@@ -88,3 +88,6 @@ pub(super) fn decode<T: serde::de::DeserializeOwned>(stored: &str) -> Result<T, 
         .and_then(|document| document.decode().map_err(Into::into))
         .map_err(|_| ProblemCode::LookupUnavailable)
 }
+
+mod overage;
+pub(super) use overage::validate_token_overage;

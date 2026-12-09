@@ -1,6 +1,8 @@
+mod capabilities;
 mod correction;
 mod occurrence;
 mod revision;
+mod sponsored_slot;
 
 use billium_core::{PrefixedUlid, ProblemCode, UtcTimestamp};
 use billium_platform::{
