@@ -52,6 +52,8 @@ The operation inputs are the existing types from billium-rating and billium-sche
 
 Use PgDocumentRendering with the embedded host's renderer, scoped storage, delivery and tax adapters. The fixture follows the request in the pinned DocumentRenderTest::test_read_render_auth_ttl_expiry_query_and_disabled_renderer_history_read. Retain the document reference from issuance or resolve a migrated opaque alias to its native ULID before transport.
 
+Laravel hosts can resolve `Billium\Laravel\LedgerClient` through package discovery. Replace `LedgerIssuePolicy::issue` or `LegalDocumentIssuer::issueInvoiceDocument` with `issueInvoiceDocument($commandKey, IssueInvoiceDocument $issue)` for a numbered invoice over an approved basis. Replace `LegalDocumentQueries::find` with `readLegalDocument($legalDocumentRef)`; the DTO follows the Rust result and carries its native reference, string revisions, exact minor-unit totals and UTC issuance time. Use the existing HTTP operations above for draft preparation, credit notes and the number journal. [Laravel installation and smoke](../../bridges/billium-laravel/README.md)
+
 ## Module lifecycle
 
 Mount billium_api::module_lifecycle_routes on an operator listener. Pass an operator-only verification key map, an authenticated actor identity and the owning modules' transactional ModuleTransitionEvidence implementation. The grant covers the tenant and installation, including all its modules. The seller URL and body still identify the preconfigured principal.

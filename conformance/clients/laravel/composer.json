@@ -1,0 +1,21 @@
+{
+    "name": "billium/conformance-laravel",
+    "type": "project",
+    "repositories": [
+        {
+            "type": "path",
+            "url": "../../../bridges/billium-laravel",
+            "options": {
+                "symlink": false,
+                "versions": {"billium/laravel": "dev-smoke"}
+            }
+        }
+    ],
+    "require": {
+        "billium/laravel": "dev-smoke",
+        "laravel/framework": "13.46.0"
+    },
+    "config": {
+        "platform": {"php": "8.4.0"}
+    }
+}

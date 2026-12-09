@@ -44,17 +44,23 @@ final readonly class SignedTransport
     }
 
     /** @return array{int, JsonObject} */
-    public function post(string $path, string $canonical): array
+    public function post(string $path, string $canonical, ?string $commandKey = null): array
     {
         $signature = sodium_crypto_sign_detached($canonical, $this->clientKey);
-        $response = $this->http
+        $request = $this->http
             ->withoutRedirecting()
             ->connectTimeout(2)
             ->timeout(3)
             ->accept('application/json, application/problem+json')
             ->withHeader(self::HEADER, "ed25519;kid={$this->clientKid};sig=".self::encode($signature))
-            ->withBody($canonical, 'application/json')
-            ->post(rtrim($this->origin, '/').$path);
+            ->withBody($canonical, 'application/json');
+        if ($commandKey !== null) {
+            if (preg_match('/\A[\x21-\x7e]{1,200}\z/', $commandKey) !== 1) {
+                throw new InvalidArgumentException('Expected an HTTP-safe Billium command key.');
+            }
+            $request->withHeader('Idempotency-Key', $commandKey);
+        }
+        $response = $request->post(rtrim($this->origin, '/').$path);
 
         $headers = $response->toPsrResponse()->getHeader(self::HEADER);
         $prefix = "ed25519;kid={$this->serverKid};sig=";

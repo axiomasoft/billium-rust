@@ -137,3 +137,7 @@
 - [PASS-2] P7.1b · conformance/clients/host-operations.md:68 · §6b.3. Reconcile remaining host-call gaps against recorded PHP scenarios and migrated host usage, including document revision metadata and direct PHP DTO compatibility.
 - [PASS-2] P7.1b · crates/billium-server/tests/ledger_http.rs:198 · Exercise PG 19 restarts, concurrent replays and cross-tenant RLS for commercial, document and lifecycle routes.
 - [PASS-2] P7.1b · plan/phases/phase-07-delivery/P7.1-http-surface.md:91 · §6b.4. Independent review reproduces §5b at the candidate SHA and records the result.
+
+- [PASS-2] P7.2a · conformance/clients/laravel/issue-invoice.php:102 · §6a.3. Re-run the bridge PHP checks and donor minimal-host, verify the SQL, arithmetic and state-machine boundary, and replay archived serialized legacy requests against the migration map.
+- [PASS-2] P7.2a · crates/billium-server/tests/laravel_documents.rs:20 · Reproduce a dropped issue response across Rust restart, competing Laravel retries and cross-seller lookup under PostgreSQL 19 FORCE RLS.
+- [PASS-2] P7.2a · plan/phases/phase-07-delivery/P7.2-laravel-bridge.md:81 · §6a.4. Independent reviewer reproduces §5a at the candidate SHA and records the result.

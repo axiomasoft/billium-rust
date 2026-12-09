@@ -67,9 +67,44 @@ final readonly class LedgerClient
         return AllocationReceipt::decode($this->expectSchema($receipt, 'ledger.allocation_receipt.v1'));
     }
 
-    /** @param array<string, mixed> $fields */
-    private function request(string $action, string $schema, array $fields, string $responseSchema): JsonObject
+    public function issueInvoiceDocument(string $commandKey, IssueInvoiceDocument $issue): IssuedInvoiceReceipt
     {
+        $body = $this->request('legal-document-commands', 'documents.legal.command.v1', [
+            'commandKey' => $commandKey,
+            'command' => ['operation' => 'issueInvoiceDocument', 'input' => $issue->fields()],
+        ], 'billium.host.receipt.v1', $commandKey);
+        $body->expect('receiptClass', 'documents.legal_document.issued');
+        $document = $body->object('result');
+        $document->expect('documentType', 'invoice');
+        $document->expect('legalDocumentRef', $issue->legalDocumentRef);
+        $document->expect('economicRef', $issue->invoiceRef);
+
+        return new IssuedInvoiceReceipt(
+            $body->string('receiptRef'),
+            $body->boolean('replayed'),
+            LegalDocument::decode($document),
+        );
+    }
+
+    public function readLegalDocument(string $legalDocumentRef): LegalDocument
+    {
+        $body = $this->request('legal-document-queries', 'documents.legal.query.v1', [
+            'query' => ['operation' => 'readLegalDocument', 'input' => $legalDocumentRef],
+        ], 'documents.legal.result.v1');
+        $document = $body->object('result');
+        $document->expect('legalDocumentRef', $legalDocumentRef);
+
+        return LegalDocument::decode($document);
+    }
+
+    /** @param array<string, mixed> $fields */
+    private function request(
+        string $action,
+        string $schema,
+        array $fields,
+        string $responseSchema,
+        ?string $commandKey = null,
+    ): JsonObject {
         $bytes = (new JCS)->canonicalizeValue([
             'schema' => $schema,
             'installationRef' => $this->installationRef,
@@ -77,18 +112,30 @@ final readonly class LedgerClient
             'sellerRef' => $this->sellerRef,
             ...$fields,
         ]);
-        [$status, $body] = $this->post($action, $bytes);
+        try {
+            [$status, $body] = $this->post($action, $bytes, $commandKey);
+        } catch (ProblemException $problem) {
+            if (!$problem->retryable || ($commandKey !== null && !$problem->sameKey)) {
+                throw $problem;
+            }
+            usleep(100_000);
+            [$status, $body] = $this->post($action, $bytes, $commandKey);
+        }
         if ($status !== 200) {
-            throw new UnexpectedValueException('Unexpected Billium read HTTP status.');
+            throw new UnexpectedValueException('Unexpected Billium HTTP status.');
         }
 
         return $this->expectSchema($body, $responseSchema);
     }
 
     /** @return array{int, JsonObject} */
-    private function post(string $action, string $bytes): array
+    private function post(string $action, string $bytes, ?string $commandKey = null): array
     {
-        [$status, $body] = $this->transport->post('/billium/v1/sellers/'.rawurlencode($this->sellerRef).'/'.$action, $bytes);
+        [$status, $body] = $this->transport->post(
+            '/billium/v1/sellers/'.rawurlencode($this->sellerRef).'/'.$action,
+            $bytes,
+            $commandKey,
+        );
         $this->checkScope($body);
 
         return [$status, $body];
