@@ -5,7 +5,7 @@
 | Единица работы | Карточка | Профиль | Статус | Проход | Candidate / evidence |
 |---|---|---|---|---|---|
 | P0.1 | [P0.1 Workspace и первый проверяемый пакет](plan/phases/phase-00-foundation/P0.1-workspace-gate.md) | M1-Core | [DONE] | [PASS-1: CORE] | `09c975140dd1` |
-| P0.2 | [P0.2 Деньги, доли, идентификаторы и даты](plan/phases/phase-00-foundation/P0.2-money-time.md) | M1-Core | [PENDING] | — | — |
+| P0.2 | [P0.2 Деньги, доли, идентификаторы и даты](plan/phases/phase-00-foundation/P0.2-money-time.md) | M1-Core | [DONE] | [PASS-1: CORE] | `048a20a5c313` |
 | P0.3a | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [PENDING] | — | — |
 | P0.3b | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [PENDING] | — | — |
 | P0.4a | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [PENDING] | — | — |
