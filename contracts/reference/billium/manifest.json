@@ -1,0 +1,16 @@
+{
+  "commit": "a3910f4407d253e0277cb75ee8fb3abe20a08654",
+  "repository": "axiomasoft/billium",
+  "sha256": {
+    "specs/modules.json": "87cc47fa46e73218783269ff9f924454ddb3d6a4c7904142b3d4ab7731824587",
+    "specs/server/openapi.v1.json": "97705c5d92f6e6dd0cf8dd378c614a713b4604f65254e4ce302f89779502bbf3",
+    "specs/versions/0.3.0/currencies.json": "d564ab0b462217f0d23241a6b70acb80738216cf3e97781aa3b6789914167326",
+    "specs/versions/0.3.0/problem-codes.json": "77ee1bd8a87d5a5e8769feccb87124e0e5882de0487622bb6c5ff64ec5cf7511",
+    "specs/versions/0.3.0/schema/accounting/fact.v1.json": "8902a5886c9cf16c558f07465a9ae374ead587849823006498326c25c0ec7037",
+    "specs/versions/0.3.0/schema/common/defs.json": "b975ad1205aa3860fde6cda4079e9b079fb07096a7859c649a1fd963257ef6e3",
+    "specs/versions/0.3.0/schema/common/money-wire.json": "d1675f815e915da57a68d810ef656aa5dcc83c387abad7bd1aad66ce85236352",
+    "specs/versions/0.3.0/schema/payment/observation.v1.json": "0dead894f42c27a73af094564c217a5d15a083f5f62c09e0009a0471ebff0ab5",
+    "specs/versions/0.3.0/schema/reconciliation/account_balance.v1.json": "2e831b7abeeccf4a866ebf92dde4704f59eb3df3ae367957b5feaf633868f313"
+  },
+  "specRevision": "2027-01"
+}

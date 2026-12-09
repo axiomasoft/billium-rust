@@ -1,0 +1,313 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:billium:spec:2027-01:accounting/fact.v1.json",
+  "title": "AccountingFactV1",
+  "description": "Strict JSON Schema Draft 2020-12 for unidirectional AR subledger accounting fact envelopes (billium.accounting.fact.v1). Zero GL account numbers on wire, exact string MoneyWire, deterministic RFC 8785 JCS SHA-256 sourceFactRef and transport digest.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "schema",
+    "specRevision",
+    "cursorSeq",
+    "sourceFactRef",
+    "installationRef",
+    "environment",
+    "sellerRef",
+    "buyerPartyRef",
+    "factType",
+    "aggregateRef",
+    "revision",
+    "economicDate",
+    "occurredAt",
+    "money",
+    "taxContext",
+    "digest"
+  ],
+  "properties": {
+    "schema": {
+      "const": "billium.accounting.fact.v1"
+    },
+    "specRevision": {
+      "enum": [
+        "2026-10",
+        "2026-12",
+        "2027-01"
+      ]
+    },
+    "cursorSeq": {
+      "type": "string",
+      "pattern": "^[1-9][0-9]{0,18}$"
+    },
+    "sourceFactRef": {
+      "type": "string",
+      "pattern": "^sha256:[0-9a-f]{64}$",
+      "description": "sha256(Rfc8785Jcs({aggregateRef, environment, factType, installationRef, revision, sellerRef}))"
+    },
+    "installationRef": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^.{1,128}$"
+    },
+    "environment": {
+      "enum": [
+        "prod",
+        "stage",
+        "test"
+      ]
+    },
+    "sellerRef": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^.{1,128}$"
+    },
+    "buyerPartyRef": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^.{1,128}$"
+    },
+    "billiumLegalDocId": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "64-bit signed BIGINT legal document ID encoded as string."
+    },
+    "contractRef": {
+      "anyOf": [
+        {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^.{1,128}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "factType": {
+      "enum": [
+        "payment.captured",
+        "refund.succeeded",
+        "invoice.issued",
+        "credit_note.issued",
+        "write_off.recorded",
+        "allocation.applied",
+        "allocation.reversed",
+        "exposure.over_refund",
+        "exposure.over_capture",
+        "exposure.discrepancy"
+      ]
+    },
+    "aggregateRef": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^.{1,128}$"
+    },
+    "originalFactRef": {
+      "anyOf": [
+        {
+          "type": "string",
+          "pattern": "^sha256:[0-9a-f]{64}$"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "advancePaymentRefs": {
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    },
+    "settledAdvanceRefs": {
+      "type": "array",
+      "description": "Settled advance invoice metadata for populating line 5b and sales book column 11a (PP RF No. 26).",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "docNo",
+          "docDate",
+          "vatRateCode",
+          "settledGrossMinor"
+        ],
+        "properties": {
+          "docNo": {
+            "type": "string",
+            "minLength": 1,
+            "pattern": "^.{1,64}$"
+          },
+          "docDate": {
+            "type": "string",
+            "pattern": "^(?:(?:[0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3})-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)-02-29)$"
+          },
+          "vatRateCode": {
+            "enum": [
+              "VAT_22_122",
+              "VAT_20_120_ARCHIVE_2025",
+              "VAT_10_110",
+              "VAT_7_107",
+              "VAT_5_105"
+            ]
+          },
+          "settledGrossMinor": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]{0,18}$"
+          },
+          "sourceFactRef": {
+            "type": "string",
+            "pattern": "^sha256:[0-9a-f]{64}$"
+          }
+        }
+      }
+    },
+    "revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "economicDate": {
+      "type": "string",
+      "pattern": "^(?:(?:[0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3})-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)-02-29)$"
+    },
+    "occurredAt": {
+      "type": "string",
+      "pattern": "^(?:(?:[0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3})-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)-02-29)T(?:[01][0-9]|2[0-3]):[0-5][0-9]:[0-5][0-9](?:\\.[0-9]{1,6})?Z$",
+      "description": "Strict UTC ISO-8601 timestamp ending in 'Z'."
+    },
+    "money": {
+      "$ref": "urn:billium:spec:2027-01:common/money-wire.json"
+    },
+    "settlementChannel": {
+      "anyOf": [
+        {
+          "enum": [
+            "bank_wire",
+            "card_acquiring",
+            "sbp",
+            "none"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "revenueRecognitionPolicy": {
+      "anyOf": [
+        {
+          "enum": [
+            "IMMEDIATE_ON_ISSUE",
+            "UPFRONT_ACT_DEFERRED_98_01",
+            "NOT_APPLICABLE"
+          ]
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "servicePeriod": {
+      "anyOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "startDate",
+            "endDate"
+          ],
+          "properties": {
+            "startDate": {
+              "type": "string",
+              "pattern": "^(?:(?:[0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3})-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)-02-29)$"
+            },
+            "endDate": {
+              "type": "string",
+              "pattern": "^(?:(?:[0-9]{3}[1-9]|[0-9]{2}[1-9][0-9]|[0-9][1-9][0-9]{2}|[1-9][0-9]{3})-(?:(?:0[13578]|1[02])-(?:0[1-9]|[12][0-9]|3[01])|(?:0[469]|11)-(?:0[1-9]|[12][0-9]|30)|02-(?:0[1-9]|1[0-9]|2[0-8]))|(?:[0-9]{2}(?:0[48]|[2468][048]|[13579][26])|(?:0[48]|[2468][048]|[13579][26])00)-02-29)$"
+            }
+          }
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "taxContext": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "taxabilityClass",
+        "priceIncludesVat"
+      ],
+      "properties": {
+        "taxabilityClass": {
+          "enum": [
+            "STANDARD_TAXABLE",
+            "IT_REGISTRY_EXEMPT_149",
+            "EXPORT_ZERO"
+          ]
+        },
+        "priceIncludesVat": {
+          "type": "boolean"
+        },
+        "vatRateCode": {
+          "anyOf": [
+            {
+              "enum": [
+                "VAT_22",
+                "VAT_22_122",
+                "VAT_20_ARCHIVE_2025",
+                "VAT_20_120_ARCHIVE_2025",
+                "VAT_10",
+                "VAT_10_110",
+                "VAT_7",
+                "VAT_7_107",
+                "VAT_5",
+                "VAT_5_105",
+                "VAT_0",
+                "VAT_EXEMPT"
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "digest": {
+      "$ref": "urn:billium:spec:2027-01:common/defs.json#/$defs/digest"
+    }
+  },
+  "if": {
+    "properties": {
+      "factType": {
+        "enum": [
+          "credit_note.issued",
+          "refund.succeeded"
+        ]
+      }
+    },
+    "required": [
+      "factType"
+    ]
+  },
+  "then": {
+    "required": [
+      "originalFactRef"
+    ],
+    "properties": {
+      "originalFactRef": {
+        "type": "string",
+        "pattern": "^sha256:[0-9a-f]{64}$"
+      }
+    }
+  }
+}

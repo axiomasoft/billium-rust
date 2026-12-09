@@ -22,11 +22,39 @@
 
 ## 2. Матрица маршрутизации и зависимостей (`Phase 00 .. Phase 0N`)
 
-> **Статус таблицы:** Заполняется при детализации фаз и карточек по [`DETAIL-BILLIUM-PLAN-PROMPT.md`](DETAIL-BILLIUM-PLAN-PROMPT.md). При генерации плана архитектор заполняет строки каждой фазы (`Phase 00..0N`) в точном формате ниже, назначая строго Пару A (`astra-high -> carbon-med`) или Пару B (`neon-high -> astra-med`), без `Hydrogen` в Stage 1.
-
-| Task ID | Карточка задачи | Срез / Паттерн (`SINGLE` / `SLICE`) | Context Scout | Исполнитель (`Executor`) | Независимый ревьюер (`Reviewer`) | Конкретные зависимости | Профиль |
+| Task ID | Карточка | Срез / паттерн | Context Scout | Executor | Reviewer | Зависимости | Профиль |
 |---|---|---|---|---|---|---|---|
-| `P0.1..` | *(заполняется из `DETAIL-BILLIUM-PLAN-PROMPT.md`)* | `SINGLE` / `SLICE` | `agy/gemini-4-hydrogen-low` | `codex/gpt-6.2-astra (high)` / `agy/gemini-4-neon-high` | `agy/gemini-4-carbon-medium` / `codex/gpt-6.2-astra (medium)` | `—` | `M1 / GA` |
+| P0.1 | [P0.1 Workspace и первый проверяемый пакет](phases/phase-00-foundation/P0.1-workspace-gate.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | — | M1-Core |
+| P0.2 | [P0.2 Деньги, доли, идентификаторы и даты](phases/phase-00-foundation/P0.2-money-time.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P0.1 | M1-Core |
+| P0.3 | [P0.3 JCS, подпись, wire-деньги и ошибки](phases/phase-00-foundation/P0.3-wire-codec.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P0.2 | M1-Core |
+| P0.4 | [P0.4 Эталон поведения и каталог переиспользования](phases/phase-00-foundation/P0.4-conformance-index.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P0.3 | M1-Core |
+| P1.1 | [P1.1 Базовая схема и изоляция TenantTx](phases/phase-01-platform/P1.1-tenant-storage.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P0.4 | M1-Core |
+| P1.2 | [P1.2 Финансовая сессия и устойчивые квитанции](phases/phase-01-platform/P1.2-atomic-receipts.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.1 | M1-Core |
+| P1.3 | [P1.3 Доставка, inbox и протокол feed](phases/phase-01-platform/P1.3-outbox-feed.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.2 | M1-Core |
+| P1.4 | [P1.4 Модули, конфигурация и полномочия](phases/phase-01-platform/P1.4-module-authority.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.3 | M1-Core |
+| P2.1 | [P2.1 Обязательства, инвойсы и корректировки](phases/phase-02-ledger/P2.1-receivables.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | M1-Core |
+| P2.2 | [P2.2 Наблюдения платежей и восстановление очереди](phases/phase-02-ledger/P2.2-observations.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P2.1 | M1-Core |
+| P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](phases/phase-02-ledger/P2.3-settlements.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P2.2 | M1-Core |
+| P2.4 | [P2.4 Первый сквозной Laravel-клиент в ledger-only](phases/phase-02-ledger/P2.4-ledger-pilot.md) | SLICE 3 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.3 | M1-Core |
+| P3.1 | [P3.1 Приём usage и воспроизводимые агрегаты](phases/phase-03-commercial/P3.1-usage.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | GA |
+| P3.2 | [P3.2 Стратегии цены, rating и замороженные основания](phases/phase-03-commercial/P3.2-pricing.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4 | GA |
+| P3.3 | [P3.3 Периоды, occurrence и выпуск долга](phases/phase-03-commercial/P3.3-schedule.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P3.2, P2.1 | GA |
+| P3.4 | [P3.4 Связанные коррекции и оплата слотов](phases/phase-03-commercial/P3.4-commercial-corrections.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P3.1, P3.3, P2.3 | GA |
+| P4.1 | [P4.1 Финализация, номер и исправление документа](phases/phase-04-documents/P4.1-numbering.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P2.3 | GA |
+| P4.2 | [P4.2 Рендер, хранение и доставка](phases/phase-04-documents/P4.2-rendering.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P4.1 | GA |
+| P5.1 | [P5.1 Адаптер исполнения и операции провайдера](phases/phase-05-execution/P5.1-execution-admission.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P1.4, P2.2 | GA |
+| P5.2 | [P5.2 Callback custody и сверка провайдера](phases/phase-05-execution/P5.2-evidence-repair.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.1, P2.2 | GA |
+| P5.3 | [P5.3 Фискальные intent, подтверждение и коррекция](phases/phase-05-execution/P5.3-fiscal.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.2, P4.1 | GA |
+| P5.4 | [P5.4 Согласия, расписание взыскания и вмешательство](phases/phase-05-execution/P5.4-collection.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P5.1, P2.3 | GA |
+| P6.1 | [P6.1 Десять фактов и три дайджеста](phases/phase-06-finbridge/P6.1-accounting-facts.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.3, P4.1, P5.2 | GA |
+| P6.2 | [P6.2 Pull, ack, wakeup и автономный обмен](phases/phase-06-finbridge/P6.2-cursor-export.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P6.1, P1.3 | GA |
+| P6.3 | [P6.3 Исторический баланс и договор с потребителем](phases/phase-06-finbridge/P6.3-balance-reconciliation.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P6.2 | GA |
+| P7.1 | [P7.1 Полное OpenAPI и доступ к host-only операциям](phases/phase-07-delivery/P7.1-http-surface.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P2.4, P3.4, P4.2, P5.3, P5.4, P6.3 | GA |
+| P7.2 | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](phases/phase-07-delivery/P7.2-laravel-bridge.md) | SLICE 2 | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P7.1 | GA |
+| P7.3 | [P7.3 Сборка профилей и эксплуатация](phases/phase-07-delivery/P7.3-operations.md) | SINGLE | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P7.1 | GA |
+| P8.1 | [P8.1 Применение истории и проверка целостности](phases/phase-08-migration/P8.1-history-import.md) | SLICE 2 | agy/gemini-4-hydrogen-low | agy/gemini-4-neon-high | codex/gpt-6.2-astra (medium) | P3.4, P4.2, P5.3, P5.4, P6.3 | GA |
+| P8.2 | [P8.2 Потребительские сценарии и межъязыковой паритет](phases/phase-08-migration/P8.2-parity-gate.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P7.2, P7.3, P8.1 | GA |
+| P8.3 | [P8.3 Смена владельца и выпуск GA](phases/phase-08-migration/P8.3-authority-cutover.md) | SINGLE | agy/gemini-4-hydrogen-low | codex/gpt-6.2-astra (high) | agy/gemini-4-carbon-medium | P8.2 | GA |
 
 ---
 

@@ -1,0 +1,52 @@
+# Ход переноса Billium
+
+Контрактный снимок проверен отдельно (`python3 tools/bin/check-contract-reference.py`). Статус карточки меняется после приёмки. В поле прохода указывают `[PASS-1: CORE]` или `[PASS-2: HARDENED]`.
+
+| Единица работы | Карточка | Профиль | Статус | Проход | Candidate / evidence |
+|---|---|---|---|---|---|
+| P0.1 | [P0.1 Workspace и первый проверяемый пакет](plan/phases/phase-00-foundation/P0.1-workspace-gate.md) | M1-Core | [PENDING] | — | — |
+| P0.2 | [P0.2 Деньги, доли, идентификаторы и даты](plan/phases/phase-00-foundation/P0.2-money-time.md) | M1-Core | [PENDING] | — | — |
+| P0.3a | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [PENDING] | — | — |
+| P0.3b | [P0.3 JCS, подпись, wire-деньги и ошибки](plan/phases/phase-00-foundation/P0.3-wire-codec.md) | M1-Core | [PENDING] | — | — |
+| P0.4a | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [PENDING] | — | — |
+| P0.4b | [P0.4 Эталон поведения и каталог переиспользования](plan/phases/phase-00-foundation/P0.4-conformance-index.md) | M1-Core | [PENDING] | — | — |
+| P1.1 | [P1.1 Базовая схема и изоляция TenantTx](plan/phases/phase-01-platform/P1.1-tenant-storage.md) | M1-Core | [PENDING] | — | — |
+| P1.2 | [P1.2 Финансовая сессия и устойчивые квитанции](plan/phases/phase-01-platform/P1.2-atomic-receipts.md) | M1-Core | [PENDING] | — | — |
+| P1.3a | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [PENDING] | — | — |
+| P1.3b | [P1.3 Доставка, inbox и протокол feed](plan/phases/phase-01-platform/P1.3-outbox-feed.md) | M1-Core | [PENDING] | — | — |
+| P1.4 | [P1.4 Модули, конфигурация и полномочия](plan/phases/phase-01-platform/P1.4-module-authority.md) | M1-Core | [PENDING] | — | — |
+| P2.1a | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [PENDING] | — | — |
+| P2.1b | [P2.1 Обязательства, инвойсы и корректировки](plan/phases/phase-02-ledger/P2.1-receivables.md) | M1-Core | [PENDING] | — | — |
+| P2.2 | [P2.2 Наблюдения платежей и восстановление очереди](plan/phases/phase-02-ledger/P2.2-observations.md) | M1-Core | [PENDING] | — | — |
+| P2.3 | [P2.3 Аллокации, возврат доступного остатка и расхождения](plan/phases/phase-02-ledger/P2.3-settlements.md) | M1-Core | [PENDING] | — | — |
+| P2.4a | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
+| P2.4b | [P2.4 Первый сквозной Laravel-клиент в ledger-only](plan/phases/phase-02-ledger/P2.4-ledger-pilot.md) | M1-Core | [PENDING] | — | — |
+| P3.1a | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [PENDING] | — | — |
+| P3.1b | [P3.1 Приём usage и воспроизводимые агрегаты](plan/phases/phase-03-commercial/P3.1-usage.md) | GA | [PENDING] | — | — |
+| P3.2a | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [PENDING] | — | — |
+| P3.2b | [P3.2 Стратегии цены, rating и замороженные основания](plan/phases/phase-03-commercial/P3.2-pricing.md) | GA | [PENDING] | — | — |
+| P3.3 | [P3.3 Периоды, occurrence и выпуск долга](plan/phases/phase-03-commercial/P3.3-schedule.md) | GA | [PENDING] | — | — |
+| P3.4a | [P3.4 Связанные коррекции и оплата слотов](plan/phases/phase-03-commercial/P3.4-commercial-corrections.md) | GA | [PENDING] | — | — |
+| P3.4b | [P3.4 Связанные коррекции и оплата слотов](plan/phases/phase-03-commercial/P3.4-commercial-corrections.md) | GA | [PENDING] | — | — |
+| P4.1 | [P4.1 Финализация, номер и исправление документа](plan/phases/phase-04-documents/P4.1-numbering.md) | GA | [PENDING] | — | — |
+| P4.2 | [P4.2 Рендер, хранение и доставка](plan/phases/phase-04-documents/P4.2-rendering.md) | GA | [PENDING] | — | — |
+| P5.1a | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [PENDING] | — | — |
+| P5.1b | [P5.1 Адаптер исполнения и операции провайдера](plan/phases/phase-05-execution/P5.1-execution-admission.md) | GA | [PENDING] | — | — |
+| P5.2a | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [PENDING] | — | — |
+| P5.2b | [P5.2 Callback custody и сверка провайдера](plan/phases/phase-05-execution/P5.2-evidence-repair.md) | GA | [PENDING] | — | — |
+| P5.3 | [P5.3 Фискальные intent, подтверждение и коррекция](plan/phases/phase-05-execution/P5.3-fiscal.md) | GA | [PENDING] | — | — |
+| P5.4a | [P5.4 Согласия, расписание взыскания и вмешательство](plan/phases/phase-05-execution/P5.4-collection.md) | GA | [PENDING] | — | — |
+| P5.4b | [P5.4 Согласия, расписание взыскания и вмешательство](plan/phases/phase-05-execution/P5.4-collection.md) | GA | [PENDING] | — | — |
+| P6.1a | [P6.1 Десять фактов и три дайджеста](plan/phases/phase-06-finbridge/P6.1-accounting-facts.md) | GA | [PENDING] | — | — |
+| P6.1b | [P6.1 Десять фактов и три дайджеста](plan/phases/phase-06-finbridge/P6.1-accounting-facts.md) | GA | [PENDING] | — | — |
+| P6.2 | [P6.2 Pull, ack, wakeup и автономный обмен](plan/phases/phase-06-finbridge/P6.2-cursor-export.md) | GA | [PENDING] | — | — |
+| P6.3 | [P6.3 Исторический баланс и договор с потребителем](plan/phases/phase-06-finbridge/P6.3-balance-reconciliation.md) | GA | [PENDING] | — | — |
+| P7.1a | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [PENDING] | — | — |
+| P7.1b | [P7.1 Полное OpenAPI и доступ к host-only операциям](plan/phases/phase-07-delivery/P7.1-http-surface.md) | GA | [PENDING] | — | — |
+| P7.2a | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
+| P7.2b | [P7.2 Установка PHP-пакета, драйверы и старые клиенты](plan/phases/phase-07-delivery/P7.2-laravel-bridge.md) | GA | [PENDING] | — | — |
+| P7.3 | [P7.3 Сборка профилей и эксплуатация](plan/phases/phase-07-delivery/P7.3-operations.md) | GA | [PENDING] | — | — |
+| P8.1a | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [PENDING] | — | — |
+| P8.1b | [P8.1 Применение истории и проверка целостности](plan/phases/phase-08-migration/P8.1-history-import.md) | GA | [PENDING] | — | — |
+| P8.2 | [P8.2 Потребительские сценарии и межъязыковой паритет](plan/phases/phase-08-migration/P8.2-parity-gate.md) | GA | [PENDING] | — | — |
+| P8.3 | [P8.3 Смена владельца и выпуск GA](plan/phases/phase-08-migration/P8.3-authority-cutover.md) | GA | [PENDING] | — | — |
