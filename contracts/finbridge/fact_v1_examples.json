@@ -1,0 +1,353 @@
+[
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10401",
+    "sourceFactRef": "sha256:c9fe65afb21a2ccc71e11819e46ff621ba0e73454c57d5b09463941cdb792cf1",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": "9007199254741205",
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "payment.captured",
+    "aggregateRef": "pay_01JEF901A2B3C4D5E6F7G8H9J0",
+    "originalFactRef": null,
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-02",
+    "occurredAt": "2026-04-02T09:14:22Z",
+    "money": {
+      "amount": "73200.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "bank_wire",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_22_122"
+    },
+    "digest": "sha256:14fff51984c9ec15ac123c8057531bccf9b37a6badf8168624c1ef34be75d767"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10403",
+    "sourceFactRef": "sha256:b1187cc8ccae899742dca48a0b9a602a1748401aa3fdcf0da27720f12a2538bd",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": "9007199254741207",
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "refund.succeeded",
+    "aggregateRef": "ref_01JEF902A2B3C4D5E6F7G8H9J2",
+    "originalFactRef": "sha256:c9fe65afb21a2ccc71e11819e46ff621ba0e73454c57d5b09463941cdb792cf1",
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-04",
+    "occurredAt": "2026-04-04T12:30:00Z",
+    "money": {
+      "amount": "12200.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "bank_wire",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_22_122"
+    },
+    "digest": "sha256:2447ec6f7c6d41f4791530ed4839e11e34d2344981ba715807ec0d3f08c799c1"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10404",
+    "sourceFactRef": "sha256:8a28ac5562b1a4363622b95832130af3ba721bf206d4a2ad07ba936232ba74db",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": "9007199254741299",
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "invoice.issued",
+    "aggregateRef": "inv_01JEF955K6L7M8N9P0Q1R2S3T4",
+    "originalFactRef": null,
+    "advancePaymentRefs": [
+      "sha256:c9fe65afb21a2ccc71e11819e46ff621ba0e73454c57d5b09463941cdb792cf1",
+      "sha256:4aec30136c6c0dc41acd6c994a5a34e33e2947ceb4fe3f96e07d78e5e8e9245c"
+    ],
+    "settledAdvanceRefs": [
+      {
+        "docNo": "АВ-2026/0401",
+        "docDate": "2026-04-02",
+        "vatRateCode": "VAT_22_122",
+        "settledGrossMinor": "7320000",
+        "sourceFactRef": "sha256:c9fe65afb21a2ccc71e11819e46ff621ba0e73454c57d5b09463941cdb792cf1"
+      },
+      {
+        "docNo": "АВ-2026/0402",
+        "docDate": "2026-04-03",
+        "vatRateCode": "VAT_22_122",
+        "settledGrossMinor": "7320000",
+        "sourceFactRef": "sha256:4aec30136c6c0dc41acd6c994a5a34e33e2947ceb4fe3f96e07d78e5e8e9245c"
+      }
+    ],
+    "revision": 1,
+    "economicDate": "2026-04-05",
+    "occurredAt": "2026-04-05T10:00:00Z",
+    "money": {
+      "amount": "146400.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "none",
+    "revenueRecognitionPolicy": "UPFRONT_ACT_DEFERRED_98_01",
+    "servicePeriod": {
+      "startDate": "2026-04-01",
+      "endDate": "2027-03-31"
+    },
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_22"
+    },
+    "digest": "sha256:12cebd11b943e6ed56cd5f99cacf591a0ceec481ab8138350c89cbe2bdade789"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10405",
+    "sourceFactRef": "sha256:bc3c7258926cc7290eebe0effd2040fcd95c480de795550bed1706b3670cb24e",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": "9007199254741300",
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "credit_note.issued",
+    "aggregateRef": "cn_01JEF960K6L7M8N9P0Q1R2S3T5",
+    "originalFactRef": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-06",
+    "occurredAt": "2026-04-06T14:00:00Z",
+    "money": {
+      "amount": "12000.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "none",
+    "revenueRecognitionPolicy": "IMMEDIATE_ON_ISSUE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_20_ARCHIVE_2025"
+    },
+    "digest": "sha256:b476b40d52bc5f912235ce26dec1b8ff99314661fdee2bd1b52efdb7c85a4d8a"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10406",
+    "sourceFactRef": "sha256:28f52663963a4e2258b5e32384c7c1e711bdf2e7a309be508a974ab21aa6bf28",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "write_off.recorded",
+    "aggregateRef": "wo_01JEF961K6L7M8N9P0Q1R2S3T6",
+    "originalFactRef": null,
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-07",
+    "occurredAt": "2026-04-07T15:00:00Z",
+    "money": {
+      "amount": "5000.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "none",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_22"
+    },
+    "digest": "sha256:83b26c9977b9ba3db7a2767ee24be6614a27ff555761d553f216cfacc4acb443"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10407",
+    "sourceFactRef": "sha256:a43464d885c349f3d82d93c4b76964a4b8b0029ab46a926545db5ce2e7d4db57",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "allocation.applied",
+    "aggregateRef": "alloc_01JEF962K6L7M8N9P0Q1R2S3T7",
+    "originalFactRef": null,
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-08",
+    "occurredAt": "2026-04-08T16:00:00Z",
+    "money": {
+      "amount": "10500.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "none",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_5_105"
+    },
+    "digest": "sha256:caa8d85306574c8d7685d606f39b771546c136ce6b3a2841c9a986659457556c"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10408",
+    "sourceFactRef": "sha256:f84ed6f055c6660b1c6053bfa816ed1ee0e1b6302ce070811cbdbb5c965a5d9c",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "allocation.reversed",
+    "aggregateRef": "allocrev_01JEF963K6L7M8N9P0Q1R2S3T8",
+    "originalFactRef": "sha256:4aec30136c6c0dc41acd6c994a5a34e33e2947ceb4fe3f96e07d78e5e8e9245c",
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-09",
+    "occurredAt": "2026-04-09T17:00:00Z",
+    "money": {
+      "amount": "10700.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "none",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_7_107"
+    },
+    "digest": "sha256:fce195d46df2fa46db7347df2365f082bbc9685b3efb0d04b179b4b12a019a05"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10409",
+    "sourceFactRef": "sha256:e207f555fa2d6d00d5ecffc11d75be287ac15765d11eea426b9289a14cfde48e",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "exposure.over_refund",
+    "aggregateRef": "exp_01JEF964K6L7M8N9P0Q1R2S3T9",
+    "originalFactRef": "sha256:c9fe65afb21a2ccc71e11819e46ff621ba0e73454c57d5b09463941cdb792cf1",
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-10",
+    "occurredAt": "2026-04-10T18:00:00Z",
+    "money": {
+      "amount": "500.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "card_acquiring",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_22_122"
+    },
+    "digest": "sha256:a12fa79e2f2700696f970b65e05c7258bbcf46e3b53ce542a3198d9b6f52d625"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10410",
+    "sourceFactRef": "sha256:38dd0ade09c208495884205c6a8ed508fd64e667d617f45fea446de4a22bac33",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "exposure.over_capture",
+    "aggregateRef": "exp_01JEF965K6L7M8N9P0Q1R2S3TA",
+    "originalFactRef": null,
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-11",
+    "occurredAt": "2026-04-11T19:00:00Z",
+    "money": {
+      "amount": "1050.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "card_acquiring",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_5"
+    },
+    "digest": "sha256:0abf7634e8b8c51965e6d0db451cdcee8cb9f87c8930c07d188c24aced528f63"
+  },
+  {
+    "schema": "billium.accounting.fact.v1",
+    "specRevision": "2026-12",
+    "cursorSeq": "10411",
+    "sourceFactRef": "sha256:e7c66b34670c4b4ac778ab45ce39c1e906e44df0904eaaf4e8e646a9039124ad",
+    "installationRef": "inst_cloud_ru1",
+    "environment": "prod",
+    "sellerRef": "seller_example_ooo",
+    "buyerPartyRef": "party_01963a80_7c10_7000_8000_001122334455",
+    "billiumLegalDocId": null,
+    "contractRef": "contract_saas_2026_0042",
+    "factType": "exposure.discrepancy",
+    "aggregateRef": "exp_01JEF966K6L7M8N9P0Q1R2S3TB",
+    "originalFactRef": null,
+    "advancePaymentRefs": [],
+    "settledAdvanceRefs": [],
+    "revision": 1,
+    "economicDate": "2026-04-12",
+    "occurredAt": "2026-04-12T20:00:00Z",
+    "money": {
+      "amount": "1070.00",
+      "currency": "RUB"
+    },
+    "settlementChannel": "bank_wire",
+    "revenueRecognitionPolicy": "NOT_APPLICABLE",
+    "servicePeriod": null,
+    "taxContext": {
+      "taxabilityClass": "STANDARD_TAXABLE",
+      "priceIncludesVat": true,
+      "vatRateCode": "VAT_7"
+    },
+    "digest": "sha256:8aa2b64f4d0430f386ff8fe0e18efc38f5fa84fd26b09de3de814e2683f2d590"
+  }
+]

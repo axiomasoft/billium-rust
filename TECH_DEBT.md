@@ -112,3 +112,6 @@
 
 - [PASS-2] P5.2b §6b.3 — `crates/billium-store-pg/tests/reconciliation.rs:1`. Interrupt a multi-page review and restart after replay authorization commits. Race claims, callback material and independent egress retirement under cross-tenant/seller RLS. Verify cursor, retry deadline, original request identity and single invocation survive restart.
 - [PASS-2] P5.2b §6b.4 — `plan/phases/phase-05-execution/P5.2-evidence-repair.md:91`. Independent reviewer reruns §5b at the candidate SHA and records the result.
+
+- [PASS-2] P6.1a §6a.3 — `crates/billium-finbridge/src/application/mod.rs:1`. Reproduce vector 009 redelivery at 99012 and same-ref changed economics at 99013, including the consumer's PAYLOAD_CONFLICT_SAME_FACT_REF classification.
+- [PASS-2] P6.1a §6a.4 — `plan/phases/phase-06-finbridge/P6.1-accounting-facts.md:81`. Independent reviewer reruns §5a on the candidate SHA and records the result.
