@@ -11,6 +11,16 @@ pub struct TenantScope {
 }
 
 impl TenantScope {
+    /// Trusted tenant, installation, seller and environment, in that order.
+    pub fn parts(&self) -> (&str, &str, &str, &str) {
+        (
+            self.tenant.as_str(),
+            &self.installation,
+            &self.seller,
+            &self.environment,
+        )
+    }
+
     /// Validates the complete RLS prologue before a connection is checked out.
     pub fn new(
         tenant: &str,

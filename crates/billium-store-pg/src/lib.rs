@@ -21,3 +21,5 @@ pub use adapters::{
     PgModuleLifecycle, PreviewModule, ReadModule, RoutingChange, RoutingCommand, RoutingContext,
     SeedIntent, TransitionModule,
 };
+
+pub use adapters::{PgUsage, UsageContext};

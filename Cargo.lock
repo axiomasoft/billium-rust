@@ -116,6 +116,7 @@ dependencies = [
  "billium-platform",
  "billium-ports",
  "billium-testkit",
+ "billium-usage",
  "billium-wire",
  "ed25519-dalek",
  "sea-query",
@@ -137,6 +138,16 @@ dependencies = [
  "serde",
  "serde_json",
  "serde_json_canonicalizer",
+]
+
+[[package]]
+name = "billium-usage"
+version = "0.1.0"
+dependencies = [
+ "billium-core",
+ "billium-platform",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]

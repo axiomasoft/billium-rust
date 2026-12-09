@@ -134,6 +134,15 @@ pub(super) async fn admit(
         return Err(ProblemCode::InstallationQuarantined);
     }
 
+    admit_modules(tx, modules, class).await?;
+    Ok(epoch)
+}
+
+pub(super) async fn admit_modules(
+    tx: &mut TenantTx,
+    modules: &[&str],
+    class: OperationClass,
+) -> Result<(), ProblemCode> {
     let states = sqlx::query_as::<_, (String, String)>(
         "SELECT module_id,state FROM billium_module_state WHERE module_id = ANY($1) ORDER BY module_id FOR SHARE")
         .bind(modules).fetch_all(tx.conn()).await.map_err(unavailable)?;
@@ -146,7 +155,7 @@ pub(super) async fn admit(
     {
         return Err(ProblemCode::ModuleUnavailable);
     }
-    Ok(epoch)
+    Ok(())
 }
 
 impl FinancialTransaction for TenantTx {
