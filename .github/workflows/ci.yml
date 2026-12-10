@@ -8,9 +8,7 @@ name: ci
 # Always create the required check. The changes job scopes pull requests by path.
 on:
   push:
-    # TEMPORARY: workflow_dispatch needs the workflow on the default branch, which does not
-    # have it yet. The last commit of improve/ci removes this entry.
-    branches: [main, improve/ci]
+    branches: [main]
   pull_request:
     branches: [main]
   workflow_dispatch:
