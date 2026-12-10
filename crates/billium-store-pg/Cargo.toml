@@ -37,3 +37,8 @@ billium-wire = { path = "../billium-wire" }
 ed25519-dalek.workspace = true
 billium-testkit = { path = "../billium-testkit" }
 tokio = { workspace = true, features = ["rt", "macros"] }
+
+[package.metadata.cargo-machete]
+# Feature-only: sqlx-postgres "migrate" provides the PgConnection Migrate impl that
+# sqlx-core's Migrator drives; no item is imported from it directly.
+ignored = ["sqlx-postgres"]
