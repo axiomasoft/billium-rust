@@ -94,6 +94,14 @@ fn key(hex: &str) -> Result<[u8; 32], hex::FromHexError> {
     Ok(bytes)
 }
 
+// FromHexError::InvalidHexCharacter echoes the offending character and its
+// position. main prints the error, so a typo would put part of the seed in logs.
+fn signing_seed(hex: &str) -> Result<SigningKey, &'static str> {
+    key(hex)
+        .map(|seed| SigningKey::from_bytes(&seed))
+        .map_err(|_| "BILLIUM_SIGNING_SEED must be 64 hex characters")
+}
+
 /// Run the production server or one of its configuration and contract commands.
 pub async fn run() -> Result<(), Box<dyn Error>> {
     let mut args = env::args_os().skip(1);
@@ -150,10 +158,10 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
         println!("{}", serde_json::to_string(&composition)?);
         return Ok(());
     }
-    let signer = SigningKey::from_bytes(&key(&credential(
+    let signer = signing_seed(&credential(
         "BILLIUM_SIGNING_SEED",
         "BILLIUM_SIGNING_SEED_FILE",
-    )?)?);
+    )?)?;
     let pool = sqlx::postgres::PgPoolOptions::new()
         .acquire_timeout(Duration::from_secs(2))
         .connect_lazy(&credential("DATABASE_URL", "BILLIUM_DATABASE_URL_FILE")?)
@@ -248,4 +256,18 @@ pub async fn run() -> Result<(), Box<dyn Error>> {
     )
     .await?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::signing_seed;
+
+    #[test]
+    fn malformed_signing_seed_error_does_not_echo_secret_material() {
+        let seed = format!("{}q{}", "ab".repeat(16), "cd".repeat(15));
+        let error = signing_seed(&seed).err().unwrap_or_default();
+        assert!(!error.is_empty());
+        assert!(!error.contains('q') && !error.contains("32"));
+        assert!(signing_seed(&"0f".repeat(32)).is_ok());
+    }
 }
