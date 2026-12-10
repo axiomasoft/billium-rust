@@ -144,10 +144,13 @@ impl SemanticQuery<crate::ReadLedgerPayment> for PgStore {
                 LEFT JOIN billium_payment_revision r ON r.payment_id=p.id AND r.revision=p.applied_revision WHERE p.id=$1")
                 .bind(&id).fetch_one(tx.conn()).await.map_err(unavailable)?;
             // Match the newest ledger revision to custody under this principal's RLS grant.
+            // The inbox id is derived inside the subquery/CTE so the join compares two plain
+            // columns: under FORCE RLS a qual containing non-leakproof functions (|| and substr)
+            // cannot be an index condition, which turned this lookup into a full inbox scan.
             let payload: String = sqlx::query_scalar(
-                "SELECT m.payload FROM (SELECT receipt_id FROM billium_payment_revision
+                "SELECT m.payload FROM (SELECT 'ibx_' || substr(receipt_id,5) AS inbox_id FROM billium_payment_revision
                  WHERE payment_id=$1 ORDER BY revision DESC LIMIT 1) r JOIN billium_inbox_message m
-                 ON m.id='ibx_' || substr(r.receipt_id,5)",
+                 ON m.id=r.inbox_id",
             )
             .bind(&id)
             .fetch_optional(tx.conn())
@@ -155,8 +158,10 @@ impl SemanticQuery<crate::ReadLedgerPayment> for PgStore {
             .map_err(unavailable)?
             .ok_or(ProblemCode::AuthDenied)?;
             let evidence: Vec<String> = sqlx::query_scalar(
-                "SELECT m.payload::jsonb->>'evidenceRef' FROM billium_payment_revision r JOIN billium_inbox_message m
-                 ON m.id='ibx_' || substr(r.receipt_id,5) WHERE r.payment_id=$1 GROUP BY 1 ORDER BY min(r.revision)")
+                "WITH r AS MATERIALIZED (SELECT 'ibx_' || substr(receipt_id,5) AS inbox_id, revision
+                    FROM billium_payment_revision WHERE payment_id=$1)
+                 SELECT m.payload::jsonb->>'evidenceRef' FROM r JOIN billium_inbox_message m
+                 ON m.id=r.inbox_id GROUP BY 1 ORDER BY min(r.revision)")
                 .bind(id).fetch_all(tx.conn()).await.map_err(unavailable)?;
             let v: Value =
                 serde_json::from_str(&payload).map_err(|_| ProblemCode::LookupUnavailable)?;
