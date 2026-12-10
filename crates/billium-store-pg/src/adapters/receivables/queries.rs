@@ -33,6 +33,16 @@ fn obligation(row: PgRow) -> Result<Obligation, ProblemCode> {
     })
 }
 
+const DUE_FIRST_PAGE: &str = "SELECT * FROM billium_obligation_view WHERE billing_account_ref=$1
+    AND open_minor>0 AND due_at <= $2::text::timestamptz
+    AND (collection_eligible_at IS NULL OR collection_eligible_at <= $2::text::timestamptz)
+    ORDER BY due_at,id LIMIT $3";
+
+const DUE_AFTER_CURSOR: &str = "SELECT * FROM billium_obligation_view WHERE billing_account_ref=$1
+    AND open_minor>0 AND due_at <= $2::text::timestamptz
+    AND (collection_eligible_at IS NULL OR collection_eligible_at <= $2::text::timestamptz)
+    AND (due_at,id) > ($3::text::timestamptz,$4) ORDER BY due_at,id LIMIT $5";
+
 impl SemanticQuery<ReadObligation> for PgStore {
     type Context = TenantScope;
     type Output = Obligation;
@@ -147,11 +157,28 @@ impl SemanticQuery<DueObligations> for PgStore {
             if !exists {
                 return Err(ProblemCode::ReferenceUnknown.into());
             }
-            let rows = sqlx::query("SELECT * FROM billium_obligation_view WHERE billing_account_ref=$1
-                AND open_minor>0 AND due_at <= $2::text::timestamptz AND (collection_eligible_at IS NULL OR collection_eligible_at <= $2::text::timestamptz)
-                AND ($3::text IS NULL OR (due_at,id) > ($3::text::timestamptz,$4)) ORDER BY due_at,id LIMIT $5")
-                .bind(&query.account).bind(&as_of).bind(after.map(|c| c.due_at.to_string())).bind(after.map(|c| c.id.as_str()))
-                .bind(i64::from(query.limit)+1).fetch_all(tx.conn()).await.map_err(unavailable)?;
+            // Two static statements instead of one `$3 IS NULL OR (due_at,id) > ...` filter:
+            // a catch-all predicate is evaluated as a row filter, so every later page
+            // re-walked the account's index from its first entry. The static keyset
+            // comparison is an index condition on billium_obligation_due.
+            let rows = match after {
+                None => sqlx::query(DUE_FIRST_PAGE)
+                    .bind(&query.account)
+                    .bind(&as_of)
+                    .bind(i64::from(query.limit) + 1)
+                    .fetch_all(tx.conn())
+                    .await
+                    .map_err(unavailable)?,
+                Some(cursor) => sqlx::query(DUE_AFTER_CURSOR)
+                    .bind(&query.account)
+                    .bind(&as_of)
+                    .bind(cursor.due_at.to_string())
+                    .bind(cursor.id.as_str())
+                    .bind(i64::from(query.limit) + 1)
+                    .fetch_all(tx.conn())
+                    .await
+                    .map_err(unavailable)?,
+            };
             let limit = usize::from(query.limit);
             let more = rows.len() > limit;
             let obligations = rows
