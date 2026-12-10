@@ -2,6 +2,7 @@
     "name": "billium/laravel",
     "description": "Signed Billium ledger-only HTTP client for Laravel",
     "type": "library",
+    "license": "proprietary",
     "require": {
         "php": ">=8.4 <8.7",
         "ext-sodium": "*",
