@@ -178,6 +178,11 @@ pub async fn migrate_platform(
             "financial authority cutover evidence",
             include_str!("../../../../migrations/platform/0032_authority_cutover.sql"),
         ),
+        (
+            33,
+            "partial indexes for operational metrics",
+            include_str!("../../../../migrations/platform/0033_operational_indexes.sql"),
+        ),
     ];
     let migrations = scripts
         .into_iter()
