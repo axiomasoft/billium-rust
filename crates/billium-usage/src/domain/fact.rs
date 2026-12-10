@@ -267,3 +267,64 @@ pub(crate) fn scaled_quantity(raw: &str, legacy: bool) -> Result<i128, ProblemCo
     let digits = format!("{whole}{significant:0<9}");
     digits.parse().map_err(|_| ProblemCode::ValidationInvalid)
 }
+
+#[cfg(test)]
+mod tests {
+    use super::scaled_quantity;
+
+    #[test]
+    fn quantities_scale_to_nine_exact_fraction_digits() {
+        for (raw, scaled) in [
+            ("0", 0),
+            ("1", 1_000_000_000),
+            ("1.5", 1_500_000_000),
+            ("0.000000001", 1),
+            ("12.000000001", 12_000_000_001),
+            (
+                "999999999999999999999999.999999999",
+                999_999_999_999_999_999_999_999_999_999_999,
+            ),
+        ] {
+            assert_eq!(scaled_quantity(raw, false), Ok(scaled), "{raw}");
+            assert_eq!(scaled_quantity(raw, true), Ok(scaled), "legacy {raw}");
+        }
+    }
+
+    #[test]
+    fn only_the_legacy_codec_drops_trailing_zeros_beyond_scale_nine() {
+        assert_eq!(scaled_quantity("1.5000000000", true), Ok(1_500_000_000));
+        assert!(scaled_quantity("1.5000000000", false).is_err());
+        for legacy in [false, true] {
+            assert!(scaled_quantity("1.0000000001", legacy).is_err());
+        }
+    }
+
+    #[test]
+    fn non_canonical_or_signed_spellings_are_rejected() {
+        for raw in [
+            "",
+            ".",
+            "1.",
+            ".5",
+            "01",
+            "00.1",
+            "-1",
+            "+1",
+            "1e3",
+            " 1",
+            "1 ",
+            "1,5",
+            "0x1",
+            "١",
+            "1.5.0",
+            "1000000000000000000000000",
+        ] {
+            for legacy in [false, true] {
+                assert!(
+                    scaled_quantity(raw, legacy).is_err(),
+                    "{raw:?} legacy={legacy}"
+                );
+            }
+        }
+    }
+}
