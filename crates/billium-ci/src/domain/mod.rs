@@ -1,5 +1,6 @@
 pub(super) mod manifest;
 pub(super) mod rust;
+pub(super) mod zero_skip;
 
 pub(super) fn banned_crate(name: &str) -> bool {
     matches!(
