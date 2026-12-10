@@ -19,3 +19,7 @@ sha2.workspace = true
 syn = { workspace = true, features = ["full", "printing"] }
 tempfile = "3"
 walkdir.workspace = true
+
+[package.metadata.cargo-machete]
+# Feature-only: enables proc-macro2 "span-locations" so syn spans report source lines.
+ignored = ["proc-macro2"]

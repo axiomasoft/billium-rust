@@ -25,6 +25,10 @@ float_arithmetic = "deny"
 lossy_float_literal = "deny"
 undocumented_unsafe_blocks = "deny"
 
+# Cargo 1.100 reports workspace pins that no member uses; keep the table honest.
+[workspace.lints.cargo]
+unused_workspace_dependencies = "deny"
+
 [workspace.dependencies]
 proc-macro2 = { version = "1.0", features = ["span-locations"] }
 syn = { version = "2.0", default-features = false, features = ["parsing"] }
@@ -35,9 +39,6 @@ walkdir = "2.5"
 tokio = "1.43"
 axum = "0.8.9"
 tower = "0.5"
-tower-http = "0.6"
-utoipa = { version = "6.0", features = ["axum_extras", "jiff_0_2"] }
-utoipa-axum = "0.3.0"
 reqwest = { version = "0.12.28", default-features = false, features = ["rustls-tls-manual-roots"] }
 jiff = { version = "0.2", default-features = false, features = ["std"] }
 serde = { version = "1", features = ["derive"] }
@@ -49,16 +50,9 @@ serde_json_canonicalizer = "=0.4.1"
 jsonschema = { version = "0.29", default-features = false }
 ed25519-dalek = { version = "2.1", default-features = false, features = ["std"] }
 sha2 = "0.10"
-blake3 = "1.5"
-hmac = "0.12"
 hex = "0.4"
 base64 = "0.22"
-subtle = "2.6"
-zeroize = "1.8"
 thiserror = "2.0"
-tracing = "0.1"
-tracing-subscriber = "0.3"
-proptest = "1.6"
 
 [profile.dev]
 debug = 0
@@ -70,8 +64,6 @@ incremental = true
 
 # Cargo inherits these dev overrides in test builds.
 [profile.dev.package.sha2]
-opt-level = 2
-[profile.dev.package.blake3]
 opt-level = 2
 [profile.dev.package.ed25519-dalek]
 opt-level = 3

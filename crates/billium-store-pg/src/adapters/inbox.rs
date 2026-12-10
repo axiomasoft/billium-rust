@@ -331,7 +331,8 @@ impl<H: Send + Sync> SemanticQuery<InboxQuery> for PgInbox<H> {
                     // two plain bigint columns. Under FORCE RLS a qual containing the non-leakproof
                     // int8pl (`accounted_sequence + 1`) cannot be an index condition, which made this
                     // lookup scan the whole inbox on every drain.
-                    "WITH next AS MATERIALIZED (SELECT id, accounted_sequence + 1 AS seq FROM billium_feed_partition)
+                    "WITH next AS MATERIALIZED (SELECT id, accounted_sequence + 1 AS seq FROM billium_feed_partition
+                         WHERE accounted_sequence < 9223372036854775807)
                      SELECT m.id FROM next n JOIN billium_inbox_message m ON m.partition_id = n.id
                      WHERE m.source_sequence = n.seq AND m.status = 'parked_gap'",
                 ).fetch_optional(tx.conn()).await,

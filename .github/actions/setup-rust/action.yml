@@ -1,0 +1,47 @@
+name: Set up the Billium Rust workspace
+description: >-
+  Installs the toolchain pinned in rust-toolchain.toml, or an explicit one for the MSRV
+  check (which then runs `cargo +TOOLCHAIN`, because rust-toolchain.toml wins over
+  `rustup default`), and restores the Cargo cache. Ported from AiFina's setup-rust action.
+  Jobs run Cargo from the repository root so .cargo/config.toml (CLIPPY_CONF_DIR) applies.
+
+inputs:
+  toolchain:
+    description: Toolchain to install instead of the rust-toolchain.toml channel.
+    default: ""
+  components:
+    description: Extra rustup components, space separated (for example "clippy").
+    default: ""
+  cache-key:
+    description: Cargo cache key; jobs that compile the same crate set share it. Empty skips the cache.
+    default: ""
+
+runs:
+  using: composite
+  steps:
+    - name: Install the Rust toolchain
+      shell: bash
+      env:
+        TOOLCHAIN: ${{ inputs.toolchain }}
+        COMPONENTS: ${{ inputs.components }}
+      run: |
+        set -euo pipefail
+        channel=${TOOLCHAIN:-$(sed -n 's/^channel = "\(.*\)"$/\1/p' rust-toolchain.toml)}
+        [[ -n "$channel" ]] || { echo "::error::no channel in rust-toolchain.toml"; exit 1; }
+        args=(--profile minimal)
+        for component in $COMPONENTS; do args+=(--component "$component"); done
+        rustup toolchain install "$channel" "${args[@]}"
+        rustup default "$channel"
+        rustc +"$channel" --version --verbose
+
+    - name: Restore the Cargo cache
+      if: inputs.cache-key != ''
+      uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      with:
+        shared-key: ${{ inputs.cache-key }}
+        # Only main writes caches. Branches and pull requests restore main's entries, so
+        # they can neither poison them nor push them out of the 10 GB repository quota.
+        save-if: ${{ github.ref == 'refs/heads/main' }}
+        # A red test shard still leaves a fully built target dir; without this the
+        # failing shard never saves and recompiles every dependency on each run.
+        cache-on-failure: "true"

@@ -1,0 +1,434 @@
+# Routine CI for the Billium workspace, ported from AiFina's ci.yml. Tier 1 is the fast
+# quality gate (workflow lint, rustfmt, clippy, cargo-deny and machete, the billium-ci
+# repository gates, PHPStan). Tier 2 runs the test and build jobs in parallel once the
+# gate they depend on is green. "CI gate" closes the graph and is the one required check.
+# The commands are the ones tools/bin/card-gate.sh runs, split into separate jobs.
+name: ci
+
+# Always create the required check. The changes job scopes pull requests by path.
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_NET_RETRY: "10"
+  CARGO_INCREMENTAL: "0"
+  RUST_BACKTRACE: short
+  # Lowest toolchain AiFina builds with; rust-version in Cargo.toml.
+  MSRV: "1.99.1"
+  # The images billium-testkit TestPostgres starts, pinned by digest (PG19_DIGEST matches
+  # AiFina's ci.yml). TestPostgres<17> backs the PG 17 -> 19 upgrade test in tenant_storage.
+  PG19_IMAGE: postgres:19.0-trixie
+  PG19_DIGEST: sha256:4ea94de574c17f0372722806c949757050fbb1cd7648410fe45d6bba275cc00e
+  PG17_IMAGE: postgres:17
+  PG17_DIGEST: sha256:97fb53376be3e4fb1a8a61421daa69dcc3bf2fa39bda3259f5245f9a455af1a9
+  CARGO_HACK_VERSION: "0.6.48"
+
+jobs:
+  changes:
+    name: changes
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      rust: ${{ github.event_name != 'pull_request' || steps.filter.outputs.rust == 'true' }}
+      php: ${{ github.event_name != 'pull_request' || steps.filter.outputs.php == 'true' }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        if: github.event_name == 'pull_request'
+        with:
+          persist-credentials: false
+      # Pushes and manual runs test everything; only pull requests are scoped by path.
+      - id: filter
+        if: github.event_name == 'pull_request'
+        uses: dorny/paths-filter@ceb8a2b8f2d89434be7ff52d3de7ec3738c5cc9d # v4.0.3
+        with:
+          filters: |
+            rust:
+              - "crates/**"
+              - "migrations/**"
+              - "contracts/**"
+              - "conformance/**"
+              - "architecture/**"
+              - "plan/**"
+              - "bridges/**"
+              - "tools/**"
+              - ".cargo/**"
+              - "Cargo.toml"
+              - "Cargo.lock"
+              - "deny.toml"
+              - "clippy.toml"
+              - "rust-toolchain.toml"
+              - ".github/**"
+            php:
+              - "bridges/billium-laravel/**"
+              - "conformance/clients/laravel/**"
+              - ".github/workflows/ci.yml"
+
+  workflow-lint:
+    name: lint (workflows)
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: actionlint
+        run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667 -color
+      - name: zizmor
+        uses: zizmorcore/zizmor-action@1b4550e929643b8b26a62303c6bd64814271a4f1 # v0.9.2
+        with:
+          inputs: .github
+          online-audits: "false"
+          advanced-security: "false"
+          annotations: "true"
+          version: "1.33.1"
+          persona: regular
+
+  rust-fmt:
+    name: lint (rustfmt)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: rustfmt
+      - run: cargo fmt --all -- --check
+
+  clippy:
+    name: lint (clippy)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          components: clippy
+          cache-key: clippy
+      # --all-features covers the `remote` server profile as well.
+      - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+      - name: rustdoc (broken links, missing docs on public items)
+        env:
+          RUSTDOCFLAGS: -D warnings
+        run: cargo doc --locked --workspace --all-features --no-deps
+
+  deny:
+    name: lint (dependencies)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-deny@0.22.3,cargo-machete@0.10.1
+      # Advisories, licenses, bans and sources from deny.toml.
+      - run: cargo deny check
+      # Unused dependencies in every manifest. Feature-only keeps are listed in
+      # [package.metadata.cargo-machete] with a reason.
+      - run: cargo machete
+
+  repo-gates:
+    name: lint (billium-ci gates)
+    needs: changes
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache-key: gates
+      - name: Build the gate binaries
+        run: cargo build --locked -p billium-ci -p billium-ctx
+      - name: Gate scripts parse
+        run: |
+          for script in tools/bin/*.sh tools/build-cache-lock.sh .github/scripts/*.sh crates/billium-ci/tests/*.sh; do
+            bash -n "$script"
+          done
+      - name: Test shards cover every workspace member
+        run: .github/scripts/rust-test-shard.sh --check
+      - name: Workspace policy lint (banned crates and types, GL tokens, naming)
+        run: target/debug/billium-ci lint
+      - name: Contract snapshot references
+        run: python3 tools/bin/check-contract-reference.py
+      - name: Context slicer facts are fresh
+        run: target/debug/billium-ctx verify-freshness
+
+  php-lint:
+    name: lint (phpstan, php ${{ matrix.php }})
+    needs: changes
+    if: needs.changes.outputs.php == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        # composer.json allows >=8.4 <8.7; dependencies resolve for the 8.4.0 platform.
+        php: ["8.4", "8.5", "8.6"]
+    defaults:
+      run:
+        working-directory: bridges/billium-laravel
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        with:
+          php-version: ${{ matrix.php }}
+          extensions: sodium
+          tools: composer:v2
+          coverage: none
+      # The canonicalizer is deliberately pinned for cross-runtime signature parity.
+      - run: composer validate --strict --no-check-all --no-check-publish
+      - run: composer install --no-interaction --no-progress --prefer-dist
+      - run: vendor/bin/phpstan analyse --no-progress
+      - run: vendor/bin/phpunit --fail-on-skipped --fail-on-incomplete --fail-on-empty-test-suite
+
+  # Tests wait for rustfmt only. Clippy, cargo-deny and the repository gates are lints
+  # that do not change whether a test result is valid; they run in parallel with the
+  # shards and CI gate still requires them.
+  rust-test:
+    name: test (rust ${{ matrix.shard }})
+    needs: [changes, rust-fmt]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [domain, storage, server, server-remote]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache-key: test-${{ matrix.shard }}
+      - name: Pull the pinned PostgreSQL images for the Docker test fixtures
+        if: matrix.shard != 'domain'
+        run: |
+          for image in "$PG19_IMAGE@$PG19_DIGEST" "$PG17_IMAGE@$PG17_DIGEST"; do
+            docker pull "$image"
+            docker tag "$image" "${image%@*}"
+          done
+      # The server shards run the Laravel cross-runtime tests: the signed bridge client
+      # (ledger_http), the host SPI adapter (host_spi) and the clean Composer host
+      # (laravel_documents), plus the host psql check in billium-testkit.
+      - uses: shivammathur/setup-php@eb7c497e18156a6bbabfef1d3a82760b9eda3962 # 2.40.0
+        if: startsWith(matrix.shard, 'server')
+        with:
+          php-version: "8.4"
+          extensions: sodium
+          tools: composer:v2
+          coverage: none
+      - name: Install the Laravel bridge and the clean Composer host
+        if: startsWith(matrix.shard, 'server')
+        run: |
+          composer install --no-interaction --no-progress --prefer-dist --working-dir=bridges/billium-laravel
+          composer install --no-interaction --no-progress --prefer-dist --working-dir=conformance/clients/laravel
+          if ! command -v psql >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq --no-install-recommends postgresql-client
+          fi
+          psql --version
+      # --no-fail-fast runs every test binary of the shard, so one failure does not hide
+      # the rest. The server shards provide every prerequisite the #[ignore] reasons name,
+      # so they run ignored tests too and zero-skip then requires 0 ignored.
+      - name: cargo test
+        id: tests
+        env:
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -o pipefail
+          shard_args=$(.github/scripts/rust-test-shard.sh "$SHARD")
+          read -r -a args <<< "$shard_args"
+          libtest=()
+          if [[ "$SHARD" == server* ]]; then
+            export BILLIUM_HOST_SPI_CLIENT=laravel BILLIUM_LEDGER_SMOKE_CLIENT=laravel
+            libtest=(--include-ignored)
+          fi
+          cargo test --locked --no-fail-fast "${args[@]}" -- "${libtest[@]}" 2>&1 | tee "$RUNNER_TEMP/cargo-test-$SHARD.log"
+      - name: Keep the test log for the zero-skip check
+        if: ${{ !cancelled() && steps.tests.outcome != 'skipped' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: cargo-test-${{ matrix.shard }}
+          path: ${{ runner.temp }}/cargo-test-${{ matrix.shard }}.log
+          retention-days: 1
+          if-no-files-found: error
+
+  zero-skip:
+    name: test (rust zero-skip)
+    needs: [changes, rust-test]
+    if: always() && needs.rust-test.result == 'success'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache-key: gates
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: ${{ runner.temp }}/artifacts
+          pattern: cargo-test-*
+      - name: Zero-skip per shard (ignored tests, empty suites, empty integration targets)
+        env:
+          ARTIFACTS: ${{ runner.temp }}/artifacts
+        run: |
+          cargo build --locked -p billium-ci
+          for shard in domain storage server server-remote; do
+            target/debug/billium-ci zero-skip --cargo-report "$ARTIFACTS/cargo-test-$shard/cargo-test-$shard.log"
+          done
+
+  # Each crate on its own with every feature set, so a crate that compiles only through
+  # features another member enables (Cargo feature unification) fails here.
+  features:
+    name: build (feature combinations)
+    needs: [changes, rust-fmt]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache-key: features
+      - uses: taiki-e/install-action@ddbdb3c12fbe943b2930a6348dda5ca57d70454f # v2.90.18
+        with:
+          tool: cargo-hack@${{ env.CARGO_HACK_VERSION }}
+      # Libraries and binaries without the dev-dependency features tests pull in.
+      - run: cargo hack check --locked --workspace --feature-powerset
+      - run: cargo hack check --locked --workspace --feature-powerset --all-targets
+
+  msrv:
+    name: build (msrv)
+    needs: [changes, rust-fmt]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          toolchain: ${{ env.MSRV }}
+          cache-key: msrv
+      - name: rust-version matches the MSRV job
+        run: |
+          declared=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          [[ "$declared" == "$MSRV" ]] || { echo "::error::Cargo.toml rust-version $declared, ci.yml MSRV $MSRV"; exit 1; }
+      # rust-toolchain.toml overrides `rustup default`, so select the MSRV explicitly.
+      - run: cargo +"$MSRV" check --locked --workspace --all-targets --all-features
+
+  release-build:
+    name: build (release server)
+    needs: [changes, rust-fmt]
+    if: needs.changes.outputs.rust == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: $/.github/actions/setup-rust
+        with:
+          cache-key: release
+      # deploy/Containerfile copies this binary; remote is the profile AiFina connects to.
+      - run: cargo build --locked --release -p billium-server --features remote
+      - name: The release binary runs and rejects a missing configuration
+        run: |
+          if target/release/billium-server </dev/null >/dev/null 2>"$RUNNER_TEMP/stderr"; then
+            echo "::error::billium-server started without configuration"
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/stderr"
+
+  ci-gate:
+    name: CI gate
+    if: always()
+    needs:
+      - changes
+      - workflow-lint
+      - rust-fmt
+      - clippy
+      - deny
+      - repo-gates
+      - php-lint
+      - rust-test
+      - zero-skip
+      - features
+      - msrv
+      - release-build
+    runs-on: ubuntu-26.04
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Verify the result of every in-scope job
+        env:
+          JOBS: ${{ toJSON(needs) }}
+        run: |
+          jq -e '
+            . as $jobs | .changes.outputs as $scope |
+            def passed($names; $enabled):
+              all($names[]; $jobs[.].result == (if $enabled then "success" else "skipped" end));
+            passed(["changes", "workflow-lint"]; true) and
+            passed(["rust-fmt", "clippy", "deny", "repo-gates", "rust-test", "zero-skip",
+                    "features", "msrv", "release-build"]; $scope.rust == "true") and
+            passed(["php-lint"]; $scope.php == "true")
+          ' <<< "$JOBS"

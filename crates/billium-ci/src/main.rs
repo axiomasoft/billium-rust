@@ -1,4 +1,5 @@
-//! Billium workspace policy checker. Run `billium-ci lint [--path PATH]`.
+//! Billium workspace policy checker. Run `billium-ci lint [--path PATH]` or
+//! `billium-ci zero-skip --cargo-report LOG`.
 #![forbid(unsafe_code)]
 
 mod adapters {
@@ -57,6 +58,23 @@ fn lint_path(root: &Path) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
+const USAGE: &str =
+    "usage: billium-ci lint [--path PATH | --stdin0] | billium-ci zero-skip --cargo-report LOG";
+
+fn zero_skip(log: &Path) -> Result<(), Box<dyn Error>> {
+    let report = fs::read_to_string(log).map_err(|e| format!("{}: {e}", log.display()))?;
+    match domain::zero_skip::check_report(&report) {
+        Ok(summary) => {
+            println!(
+                "billium-ci zero-skip: {} passed in {} suites, 0 ignored",
+                summary.passed, summary.suites
+            );
+            Ok(())
+        }
+        Err(violations) => Err(format!("{}: {}", log.display(), violations.join("; ")).into()),
+    }
+}
+
 fn run_cli() -> Result<(), Box<dyn Error>> {
     let args: Vec<_> = std::env::args_os().skip(1).collect();
     match args.as_slice() {
@@ -67,7 +85,10 @@ fn run_cli() -> Result<(), Box<dyn Error>> {
                 lint_file(Path::new(OsStr::from_bytes(&path?)))?;
             }
         }
-        _ => return Err("usage: billium-ci lint [--path PATH | --stdin0]".into()),
+        [command, flag, log] if command == "zero-skip" && flag == "--cargo-report" => {
+            return zero_skip(Path::new(log));
+        }
+        _ => return Err(USAGE.into()),
     }
     println!("billium-ci lint: 0 violations");
     Ok(())
