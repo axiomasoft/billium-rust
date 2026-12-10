@@ -168,7 +168,7 @@ async fn capture(
                     AND (e.body::jsonb->>'rangeEndMicros')::bigint > $6
                   ORDER BY e.source_ref, e.evidence_seq),
             ARRAY(SELECT DISTINCT ON (f.source,f.fact_id) f.body FROM billium_usage_fact f
-                  WHERE f.body::jsonb->>'metricRef'=$3 AND f.body::jsonb->>'metricVersion'=$4
+                  WHERE f.metric_ref=$3 AND f.metric_version=$4
                     AND (f.body::jsonb->>'eventAt')::timestamptz < $7::text::timestamptz
                     AND ($8 OR (f.body::jsonb->>'eventAt')::timestamptz >= $9::text::timestamptz)
                   ORDER BY f.source,f.fact_id,f.revision DESC)
