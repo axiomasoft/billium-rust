@@ -63,11 +63,24 @@ final class SignedTransportTest extends TestCase
         self::assertSame($first->body(), $second->body());
     }
 
+    public function testRejectsPlainHttpOriginOutsideLoopback(): void
+    {
+        $this->expectException(InvalidArgumentException::class);
+        $this->signedTransport(new Factory(), 'http://billium.test');
+    }
+
+    public function testAcceptsPlainHttpOriginOnLoopback(): void
+    {
+        foreach (['http://127.0.0.1:8080', 'http://localhost', 'http://[::1]:8080'] as $origin) {
+            self::assertInstanceOf(SignedTransport::class, $this->signedTransport(new Factory(), $origin));
+        }
+    }
+
     private function transport(string $body): SignedTransport
     {
         $http = new Factory();
         $http->fake([
-            'http://billium.test/*' => Factory::response($body, 403, $this->signedProblemHeaders(self::PROBLEM)),
+            'https://billium.test/*' => Factory::response($body, 403, $this->signedProblemHeaders(self::PROBLEM)),
         ])->preventStrayRequests();
 
         return $this->signedTransport($http);
@@ -85,11 +98,11 @@ final class SignedTransportTest extends TestCase
         ];
     }
 
-    private function signedTransport(Factory $http): SignedTransport
+    private function signedTransport(Factory $http, string $origin = 'https://billium.test'): SignedTransport
     {
         return new SignedTransport(
             $http,
-            'http://billium.test',
+            $origin,
             'client',
             str_repeat('0b', SODIUM_CRYPTO_SIGN_SEEDBYTES),
             'server',

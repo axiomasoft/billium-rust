@@ -24,7 +24,10 @@ final readonly class SignedTransport
         string $serverKeyHex,
     ) {
         $url = parse_url($origin);
-        if (!is_array($url) || !in_array($url['scheme'] ?? null, ['http', 'https'], true)
+        // Signatures protect integrity only, so billing data needs TLS off the host.
+        // Plain HTTP stays limited to loopback, matching the Rust host SPI rule.
+        $loopback = in_array($url['host'] ?? null, ['127.0.0.1', 'localhost', '[::1]'], true);
+        if (!is_array($url) || !(($url['scheme'] ?? null) === 'https' || (($url['scheme'] ?? null) === 'http' && $loopback))
             || !isset($url['host']) || !in_array($url['path'] ?? '', ['', '/'], true)
             || array_intersect(['user', 'pass', 'query', 'fragment'], array_keys($url)) !== []) {
             throw new InvalidArgumentException('Expected a Billium HTTP origin.');
