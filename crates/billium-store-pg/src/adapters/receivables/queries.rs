@@ -227,10 +227,15 @@ impl SemanticQuery<ReadInvoiceCorrections> for PgStore {
             .await
             .map_err(unavailable)?
             .ok_or(ProblemCode::ReferenceUnknown)?;
+            // Each OR arm is driven by its own index (invoice_id, obligation_id); a plain
+            // `invoice_id=$2 OR obligation_id IN (...)` fell back to a sequential scan.
             let rows = sqlx::query("SELECT receipt_id,issue_receipt_id,kind,evidence,
                 to_char(occurred_at AT TIME ZONE 'UTC','YYYY-MM-DD\"T\"HH24:MI:SS.US\"Z\"') AS at
-                FROM billium_receivable_correction c WHERE billing_account_ref=$1 AND (invoice_id=$2 OR
-                    obligation_id IN (SELECT obligation_id FROM billium_invoice_line WHERE invoice_id=$2))
+                FROM billium_receivable_correction c WHERE billing_account_ref=$1 AND receipt_id IN (
+                    SELECT receipt_id FROM billium_receivable_correction WHERE invoice_id=$2
+                    UNION ALL
+                    SELECT c2.receipt_id FROM billium_invoice_line l
+                      JOIN billium_receivable_correction c2 ON c2.obligation_id=l.obligation_id WHERE l.invoice_id=$2)
                 ORDER BY occurred_at,receipt_id")
                 .bind(query.account).bind(id).fetch_all(tx.conn()).await.map_err(unavailable)?;
             let entries = rows
