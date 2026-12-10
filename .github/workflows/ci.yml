@@ -220,7 +220,10 @@ jobs:
           extensions: sodium
           tools: composer:v2
           coverage: none
-      - run: composer validate --strict
+      # Not --strict: its two warnings are deliberate. The JCS canonicalizer is pinned exactly
+      # (as serde_json_canonicalizer is on the Rust side) and the license is the owner's call.
+      # Schema errors and a lock file out of date with composer.json still fail.
+      - run: composer validate --no-check-publish
       - run: composer install --no-interaction --no-progress --prefer-dist
       - run: vendor/bin/phpstan analyse --no-progress
       - run: vendor/bin/phpunit
