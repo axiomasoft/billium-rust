@@ -327,8 +327,13 @@ impl<H: Send + Sync> SemanticQuery<InboxQuery> for PgInbox<H> {
                 InboxQuery::Message(id) => sqlx::query_scalar("SELECT payload FROM billium_inbox_message WHERE id = $1")
                     .bind(id.as_str()).fetch_optional(tx.conn()).await,
                 InboxQuery::Next => sqlx::query_scalar(
-                    "SELECT m.id FROM billium_feed_partition p JOIN billium_inbox_message m ON m.partition_id = p.id
-                     WHERE m.source_sequence = p.accounted_sequence + 1 AND m.status = 'parked_gap'",
+                    // The successor sequence is computed in a materialized CTE so the join compares
+                    // two plain bigint columns. Under FORCE RLS a qual containing the non-leakproof
+                    // int8pl (`accounted_sequence + 1`) cannot be an index condition, which made this
+                    // lookup scan the whole inbox on every drain.
+                    "WITH next AS MATERIALIZED (SELECT id, accounted_sequence + 1 AS seq FROM billium_feed_partition)
+                     SELECT m.id FROM next n JOIN billium_inbox_message m ON m.partition_id = n.id
+                     WHERE m.source_sequence = n.seq AND m.status = 'parked_gap'",
                 ).fetch_optional(tx.conn()).await,
             }.map_err(unavailable)?;
             tx.commit().await.map_err(problem)?;

@@ -219,9 +219,17 @@ impl SemanticQuery<ReadyRefund> for PgInbox<PaymentProjection<'_>> {
                 .begin_observation(&ctx.financial.scope, &ctx.grant.key()?, false)
                 .await
                 .map_err(problem)?;
-            let id = sqlx::query_scalar("SELECT m.id FROM billium_inbox_message m JOIN billium_observed_payment p
-                ON p.source_authority=m.source_authority AND p.operation_ref=m.payload::jsonb->>'originalPaymentRef'
-                WHERE m.status='parked_dependency' AND m.retry_at <= $1::text::timestamptz AND p.applied_revision IS NOT NULL
+            // The referenced payment is extracted from the payload inside a materialized CTE so the
+            // join to billium_observed_payment compares plain columns. Under FORCE RLS a join qual
+            // over the non-leakproof jsonb operator cannot be an index condition, so the payment
+            // table was scanned in full on every drain while any message was parked.
+            let id = sqlx::query_scalar("WITH parked AS MATERIALIZED (
+                    SELECT id, partition_id, source_sequence, source_authority, operation_ref, operation_revision,
+                           payload::jsonb->>'originalPaymentRef' AS original_ref
+                    FROM billium_inbox_message WHERE status='parked_dependency' AND retry_at <= $1::text::timestamptz)
+                SELECT m.id FROM parked m JOIN billium_observed_payment p
+                  ON p.source_authority=m.source_authority AND p.operation_ref=m.original_ref
+                WHERE p.applied_revision IS NOT NULL
                   AND NOT EXISTS (SELECT FROM billium_inbox_message earlier WHERE earlier.partition_id=m.partition_id
                     AND earlier.operation_ref=m.operation_ref AND earlier.operation_revision<m.operation_revision AND earlier.status='parked_dependency')
                 ORDER BY m.source_sequence LIMIT 1").bind(query.0.to_string()).fetch_optional(tx.conn()).await.map_err(unavailable)?;
